@@ -21,12 +21,24 @@ namespace Hollowstring
         static readonly Color ArcherColor = new Color(0.32f, 0.36f, 0.58f);
         static readonly Color HelmetColor = new Color(0.55f, 0.56f, 0.6f);
 
+        [Tooltip("Animated character for the player. Leave empty to use the Starter Assets robot " +
+                 "(PlayerArmature) automatically if it is imported, or the placeholder capsule if not.")]
+        public GameObject characterPrefab;
+
         void Awake()
         {
             var level = PrototypeLevelBuilder.Build();
             List<ArrowType> arrowTypes = LoadArrowTypes();
 
-            var player = CreatePlayer(level.playerSpawn, level.playerYaw, arrowTypes, out var move, out var input, out var climb,
+            GameObject model = characterPrefab;
+#if UNITY_EDITOR
+            if (model == null) model = CharacterModel.FindStarterAssetsCharacter();
+#endif
+            if (model == null)
+                Debug.Log("Hollowstring: no character model found, using the placeholder. Import Starter Assets - Third Person " +
+                          "(or assign Character Prefab on Prototype Bootstrap) for an animated character.");
+
+            var player = CreatePlayer(level.playerSpawn, level.playerYaw, model, out var move, out var input, out var climb,
                 out var bow, out var visibility, out var health);
 
             var cam = CreateCamera();
@@ -63,7 +75,7 @@ namespace Hollowstring
 
         // ---------------------------------------------------------------- player
 
-        static GameObject CreatePlayer(Vector3 position, float yaw, List<ArrowType> types,
+        static GameObject CreatePlayer(Vector3 position, float yaw, GameObject modelPrefab,
             out PlayerMovement move, out PlayerInputHandler input, out ClimbController climb,
             out BowController bow, out StealthVisibility visibility, out Health health)
         {
@@ -87,16 +99,28 @@ namespace Hollowstring
             visibility = go.AddComponent<StealthVisibility>();
             bow = go.AddComponent<BowController>();
 
-            // Body (scaled down while crouching).
             var visual = new GameObject("Visual").transform;
             visual.SetParent(go.transform, false);
-            move.visualRoot = visual;
-            Part(visual, PrimitiveType.Capsule, new Vector3(0f, 0.8f, 0f), new Vector3(0.66f, 0.8f, 0.66f), PlayerColor);
-            Part(visual, PrimitiveType.Sphere, new Vector3(0f, 1.6f, 0.02f), Vector3.one * 0.3f, SkinColor);
-            Part(visual, PrimitiveType.Sphere, new Vector3(0f, 1.64f, -0.04f), Vector3.one * 0.36f, PlayerHoodColor);
-            // Quiver on the back.
-            var quiver = Part(visual, PrimitiveType.Cube, new Vector3(0.12f, 1.2f, -0.32f), new Vector3(0.14f, 0.55f, 0.14f), BowColor);
-            quiver.transform.localRotation = Quaternion.Euler(0f, 0f, -15f);
+
+            var model = modelPrefab != null ? CharacterModel.Spawn(modelPrefab, visual) : null;
+            var animator = model != null ? model.GetComponentInChildren<Animator>() : null;
+            if (animator != null)
+            {
+                // Animated character: the Animator is driven from the movement state.
+                var characterAnimator = animator.gameObject.AddComponent<CharacterAnimator>();
+                characterAnimator.Init(move);
+            }
+            else
+            {
+                if (model != null) Object.Destroy(model);
+                // Placeholder body, squashed while crouching.
+                move.visualRoot = visual;
+                Part(visual, PrimitiveType.Capsule, new Vector3(0f, 0.8f, 0f), new Vector3(0.66f, 0.8f, 0.66f), PlayerColor);
+                Part(visual, PrimitiveType.Sphere, new Vector3(0f, 1.6f, 0.02f), Vector3.one * 0.3f, SkinColor);
+                Part(visual, PrimitiveType.Sphere, new Vector3(0f, 1.64f, -0.04f), Vector3.one * 0.36f, PlayerHoodColor);
+                var quiver = Part(visual, PrimitiveType.Cube, new Vector3(0.12f, 1.2f, -0.32f), new Vector3(0.14f, 0.55f, 0.14f), BowColor);
+                quiver.transform.localRotation = Quaternion.Euler(0f, 0f, -15f);
+            }
 
             // Bow arm: follows the aim pitch.
             var bowPivot = new GameObject("Bow Pivot").transform;
