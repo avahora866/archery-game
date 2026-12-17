@@ -1,0 +1,30 @@
+# Unity-generated folders (project lives in /Archery)
+Archery/[Ll]ibrary/
+Archery/[Tt]emp/
+Archery/[Oo]bj/
+Archery/[Bb]uild/
+Archery/[Bb]uilds/
+Archery/[Ll]ogs/
+Archery/[Uu]ser[Ss]ettings/
+Archery/[Mm]emoryCaptures/
+Archery/[Rr]ecordings/
+
+# IDE / generated project files
+.vs/
+.idea/
+.vscode/
+*.csproj
+*.sln
+*.suo
+*.user
+*.pidb
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Build outputs
+*.apk
+*.aab
+*.unitypackage
+crashlytics-build.properties
