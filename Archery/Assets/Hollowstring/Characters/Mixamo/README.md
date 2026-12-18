@@ -39,8 +39,16 @@ Packs download as a zip with all the settings above, plus **Pose: T-pose**. Unzi
 | `standing aim overdraw.fbx` (longbow pack) | `Aim` |
 | `standing idle 01.fbx` (longbow pack) | `Idle`, preferred over a plain `Idle.fbx` |
 | `Crouching.fbx` | `CrouchIdle` |
+| `standing walk forward.fbx` (longbow pack) | `Walk`, preferred over a plain `Walking.fbx` |
+| `standing run forward.fbx` (longbow pack) | `Run`, preferred over a plain `Running.fbx` |
+| `standing aim walk forward/back/left/right.fbx` (longbow pack) | Strafing while aiming (needs forward, left and right; back is optional) |
+| `standing dive forward.fbx` (longbow pack) | `Roll`, the dodge roll |
+| `fall a loop.fbx` (longbow pack) | `Fall` |
+| `fall a land to standing idle 01.fbx` (longbow pack) | `Land`, after a jump or fall of over 0.6 s while standing still |
+| `jump.fbx` (female locomotion pack) | `Jump`; only the leap is used (its takeoff crouch and stand-up are trimmed off) |
+| `Climbing.fbx` | `Climb` |
 
-Anything else, rename to the names in the table. A bow pack's standing idle, walk forward and run forward clips also make good `Idle`, `Walk` and `Run` clips, because the character then carries the bow while moving. Clips without "In Place" are fine: the import keeps them in place. Don't drop the whole pack into this folder, because files with other names are ignored and only add clutter.
+Anything else, rename to the names in the table. The walk and run blend points follow each clip's own pace, so the feet match the ground whichever clips you use. Clips without "In Place" are fine: the import keeps them in place. Don't drop the whole pack into this folder, because files with other names are ignored and only add clutter.
 
 If an aim clip is present, the bow moves into the character's left hand and comes up when you aim, and the upper body turns so the bow arm points at the crosshair, looking up or down too. Names aren't case-sensitive, and spaces and underscores are ignored, so `crouch_walk.fbx` also works. The Console lists which clips were found and which are missing.
 

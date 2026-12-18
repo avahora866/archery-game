@@ -287,7 +287,7 @@ namespace Hollowstring
             {
                 const string padText =
                     "MOVE  Left stick   ·   Look  Right stick   ·   Sprint  click Left stick\n" +
-                    "Crouch  B / Circle   ·   Jump / climb / mantle  A / Cross\n" +
+                    "Crouch  B / Circle   ·   Jump / climb / mantle  A / Cross   ·   Roll  X / Square\n" +
                     "While climbing: Left stick move · A jump off · B let go\n" +
                     "Hanging on a ledge: stick left/right shimmy · up or A pull up · down drop\n" +
                     "\n" +
@@ -297,12 +297,12 @@ namespace Hollowstring
                     "Walk over stuck arrows to pick them up\n" +
                     "\n" +
                     "Back / View restart  ·  Start / Menu help  ·  keyboard F2 stamina, F3 debug";
-                GUI.Box(new Rect(20f, 40f, 520f, 210f), padText, panelStyle);
+                GUI.Box(new Rect(20f, 40f, 600f, 210f), padText, panelStyle);
                 return;
             }
 
             const string text =
-                "MOVE  WASD   ·   Sprint  Shift   ·   Crouch  Ctrl / C\n" +
+                "MOVE  WASD   ·   Sprint  Shift   ·   Crouch  Ctrl / C   ·   Roll  Alt / V\n" +
                 "Jump / climb / mantle  Space   (jump at brown walls to climb)\n" +
                 "While climbing: WASD move · Space jump off · Ctrl let go\n" +
                 "Hanging on a ledge: A/D shimmy · W or Space pull up · S drop\n" +
@@ -312,7 +312,7 @@ namespace Hollowstring
                 "Arrow type  Q / E   ·   Walk over stuck arrows to pick them up\n" +
                 "\n" +
                 "R restart  ·  F1 help  ·  F2 climbing stamina  ·  F3 debug  ·  Esc free mouse";
-            GUI.Box(new Rect(20f, 40f, 470f, 200f), text, panelStyle);
+            GUI.Box(new Rect(20f, 40f, 540f, 200f), text, panelStyle);
         }
 
         void DrawDebug()

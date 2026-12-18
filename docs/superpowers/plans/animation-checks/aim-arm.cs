@@ -10,7 +10,7 @@ using Hollowstring;
 
 internal class CommandScript : IRunCommand
 {
-    const string ResultPath = "C:/Users/avaho/AppData/Local/Temp/claude/s/800250100313/scratchpad/anim/aim-arm.result";
+    static readonly string ResultPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hollowstring-aim-arm.result");
 
     public void Execute(ExecutionResult result)
     {

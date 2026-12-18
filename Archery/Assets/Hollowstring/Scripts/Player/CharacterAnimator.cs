@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -22,6 +23,11 @@ namespace Hollowstring
         public float maxAimCorrection = 70f;
         [Tooltip("Seconds airborne before switching to the fall pose.")]
         public float freeFallDelay = 0.15f;
+        [Header("Landing (player with a Land clip)")]
+        [Tooltip("Seconds in the air before touching down plays the landing.")]
+        public float landAfterAirTime = 0.6f;
+        [Tooltip("How long the landing holds before standing back up; moving off cuts it short.")]
+        public float landHold = 0.45f;
 
         PlayerMovement move;
         NavMeshAgent agent;
@@ -32,6 +38,12 @@ namespace Hollowstring
         float blendSpeed;
         float climbRate;
         float airTime;
+        float landTimer;
+        float previousAirTime;
+        bool wasAirborne;
+        Vector2 localMove;
+        float rollClipLength;
+        float aimWalkReferenceSpeed;
         bool hasAimLayer;
         static readonly int AimStateId = Animator.StringToHash("Aim");
         const int UpperBodyLayer = 1;
@@ -48,6 +60,13 @@ namespace Hollowstring
         static readonly int HangingId = Animator.StringToHash("Hanging");
         static readonly int ClimbSpeedId = Animator.StringToHash("ClimbSpeed");
         static readonly int RunReferenceId = Animator.StringToHash("RunReferenceSpeed");
+        static readonly int RollingId = Animator.StringToHash("Rolling");
+        static readonly int RollSpeedId = Animator.StringToHash("RollSpeed");
+        static readonly int LandingId = Animator.StringToHash("Landing");
+        static readonly int MoveXId = Animator.StringToHash("MoveX");
+        static readonly int MoveZId = Animator.StringToHash("MoveZ");
+        static readonly int AimMotionSpeedId = Animator.StringToHash("AimMotionSpeed");
+        static readonly int AimWalkReferenceId = Animator.StringToHash("AimWalkReferenceSpeed");
 
         /// <summary>
         /// Speed the run clip is authored for. Above it, MotionSpeed plays the clip faster so the
@@ -79,6 +98,11 @@ namespace Hollowstring
             parameters.Clear();
             foreach (var p in animator.parameters) parameters.Add(p.nameHash);
             runReferenceSpeed = parameters.Contains(RunReferenceId) ? animator.GetFloat(RunReferenceId) : 0f;
+            aimWalkReferenceSpeed = parameters.Contains(AimWalkReferenceId) ? animator.GetFloat(AimWalkReferenceId) : 0f;
+            var rollClip = animator.runtimeAnimatorController != null
+                ? animator.runtimeAnimatorController.animationClips.FirstOrDefault(c => c != null && c.name == "Roll")
+                : null;
+            rollClipLength = rollClip != null ? rollClip.length : 0f;
 
             hasAimLayer = animator.isHuman && animator.layerCount > 1;
             if (hasAimLayer)
@@ -184,6 +208,30 @@ namespace Hollowstring
             SetBool(AimingId, move.AimMode);
             SetBool(ClimbingId, move.State == MovementState.Climbing);
             SetBool(HangingId, move.State == MovementState.Hanging);
+
+            // Roll: play the whole dive clip over the roll's length.
+            SetBool(RollingId, move.IsRolling);
+            if (rollClipLength > 0f) SetFloat(RollSpeedId, rollClipLength / Mathf.Max(0.1f, move.rollDuration));
+
+            // Landing from a long fall while standing still; moving off cuts it short.
+            if (airborne) wasAirborne = true;
+            else if (wasAirborne)
+            {
+                wasAirborne = false;
+                if (previousAirTime >= landAfterAirTime && !move.IsCrouching && !move.IsRolling) landTimer = landHold;
+            }
+            previousAirTime = airTime;
+            if (move.HorizontalSpeed > 1.5f || move.IsRolling || !grounded) landTimer = 0f;
+            landTimer = Mathf.Max(0f, landTimer - dt);
+            SetBool(LandingId, landTimer > 0f);
+
+            // Strafing while aiming: velocity relative to the way the character faces (m/s).
+            Vector3 local = move.transform.InverseTransformDirection(onWall ? Vector3.zero : move.Velocity);
+            localMove = Vector2.Lerp(localMove, new Vector2(local.x, local.z), 1f - Mathf.Exp(-speedSmoothing * dt));
+            SetFloat(MoveXId, localMove.x);
+            SetFloat(MoveZId, localMove.y);
+            float aimSpeed = aimWalkReferenceSpeed > 0f ? Mathf.Clamp(localMove.magnitude / aimWalkReferenceSpeed, 1f, MaxMotionSpeed) : 1f;
+            SetFloat(AimMotionSpeedId, aimSpeed);
             // Climb clip plays while moving on the wall and holds its pose while still.
             float wallSpeed = onWall ? move.Velocity.magnitude : 0f;
             climbRate = Mathf.Lerp(climbRate, Mathf.Clamp(wallSpeed / 1.8f, 0f, 1.4f), 1f - Mathf.Exp(-12f * dt));

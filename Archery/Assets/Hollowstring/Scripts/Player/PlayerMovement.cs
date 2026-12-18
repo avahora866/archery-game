@@ -45,6 +45,13 @@ namespace Hollowstring
         [Tooltip("Keeps the character on the ground walking down steps and slopes instead of briefly falling.")]
         public float groundSnapDistance = 0.45f;
 
+        [Header("Roll")]
+        public float rollDistance = 4f;
+        public float rollDuration = 0.7f;
+        [Tooltip("Seconds after a roll ends before another can start.")]
+        public float rollCooldown = 0.25f;
+        public float rollNoise = 5f;
+
         [Header("Noise radius per footstep (m)")]
         public float walkNoise = 4f;
         public float sprintNoise = 9f;
@@ -58,12 +65,14 @@ namespace Hollowstring
         public MovementState State { get; private set; } = MovementState.Grounded;
         public bool IsCrouching { get; private set; }
         public bool IsSprinting { get; private set; }
+        /// <summary>Mid-roll: no aiming or shooting, steering is locked to the roll direction.</summary>
+        public bool IsRolling { get; private set; }
         public bool AimMode { get; set; }
         public float Stamina { get; private set; } = 1f;
         public Vector3 Velocity { get; private set; }
         public float HorizontalSpeed => new Vector3(Velocity.x, 0f, Velocity.z).magnitude;
         public bool IsGrounded => State == MovementState.Grounded || State == MovementState.Crouching;
-        public bool CanAim => IsGrounded || State == MovementState.Airborne;
+        public bool CanAim => (IsGrounded || State == MovementState.Airborne) && !IsRolling;
         public bool IsClimbing => State == MovementState.Climbing || State == MovementState.Hanging || State == MovementState.Vaulting;
         public CharacterController Controller => controller;
         public Vector3 CameraPivot => transform.position + Vector3.up * (visualHeight - 0.25f);
@@ -89,6 +98,10 @@ namespace Hollowstring
         float lastGroundedTime = -1f;
         float jumpBufferedUntil = -1f;
         bool jumpedSinceGrounded;
+        Vector3 rollDirection;
+        float rollTimer;
+        float rollReadyAt;
+        bool crouchedBeforeRoll;
 
         public void Init(PlayerInputHandler playerInput, ThirdPersonCamera playerCamera, ClimbController climbController, Health playerHealth)
         {
@@ -126,6 +139,8 @@ namespace Hollowstring
 
             if (IsClimbing)
                 climb.Tick(dt);
+            else if (IsRolling)
+                UpdateRoll(dt);
             else
                 UpdateGrounded(dt);
 
@@ -147,6 +162,12 @@ namespace Hollowstring
 
             Vector2 m = Vector2.ClampMagnitude(input.Move, 1f);
             Vector3 inputDir = Quaternion.Euler(0f, cam.Yaw, 0f) * new Vector3(m.x, 0f, m.y);
+
+            if (input.RollPressed && grounded && Time.time >= rollReadyAt)
+            {
+                StartRoll(inputDir);
+                return;
+            }
 
             bool wantsSprint = input.SprintHeld && m.y > 0.1f && !AimMode;
             if (wantsSprint && IsCrouching && grounded) SetCrouched(false);
@@ -216,6 +237,60 @@ namespace Hollowstring
             }
 
             UpdateRotation(dt);
+        }
+
+        /// <summary>
+        /// A dodge roll along the stick (or the way the character faces): a burst that eases off over
+        /// rollDuration, covering rollDistance, with the capsule at crouch height so it fits under
+        /// low cover. Makes some noise. Rolling off an edge ends it and the fall takes over.
+        /// </summary>
+        void StartRoll(Vector3 inputDir)
+        {
+            Vector3 flat = new Vector3(inputDir.x, 0f, inputDir.z);
+            rollDirection = flat.sqrMagnitude > 0.04f ? flat.normalized : transform.forward;
+            transform.rotation = Quaternion.LookRotation(rollDirection);
+            crouchedBeforeRoll = IsCrouching;
+            SetCrouched(true);
+            IsRolling = true;
+            IsSprinting = false;
+            rollTimer = 0f;
+            jumpBufferedUntil = -1f;
+            NoiseSystem.Emit(transform.position, rollNoise, NoiseKind.Footstep, gameObject);
+        }
+
+        void UpdateRoll(float dt)
+        {
+            rollTimer += dt;
+            float t = Mathf.Clamp01(rollTimer / rollDuration);
+            // Speed eases from 1.5x to 0.5x the average, so the roll covers rollDistance and slows into
+            // the stand-up instead of stopping dead.
+            float speed = rollDistance / rollDuration * Mathf.Lerp(1.5f, 0.5f, t);
+            horizontalVelocity = rollDirection * speed;
+
+            if (verticalVelocity > -2f) verticalVelocity = -2f;
+            verticalVelocity += gravity * dt;
+            controller.Move((horizontalVelocity + Vector3.up * verticalVelocity) * dt);
+
+            bool grounded = CheckGrounded();
+            if (!grounded) SnapToGround();
+            grounded = CheckGrounded();
+            if (!grounded)
+            {
+                EndRoll();
+                EnterAirborne();
+                return;
+            }
+            verticalVelocity = -2f;
+            if (t >= 1f) EndRoll();
+        }
+
+        void EndRoll()
+        {
+            IsRolling = false;
+            rollReadyAt = Time.time + rollCooldown;
+            // Stand back up unless the roll started crouched or ended under something low.
+            if (!crouchedBeforeRoll) SetCrouched(false);
+            horizontalVelocity *= 0.5f;
         }
 
         bool CheckGrounded()

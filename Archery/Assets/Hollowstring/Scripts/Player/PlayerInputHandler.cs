@@ -12,7 +12,7 @@ namespace Hollowstring
     public class PlayerInputHandler : MonoBehaviour
     {
         InputActionMap map;
-        InputAction move, look, sprint, crouch, jump, aim, fire, arrowCount, nextType, prevType, restart, help, staminaToggle, debugToggle, unlockCursor;
+        InputAction move, look, sprint, crouch, jump, roll, aim, fire, arrowCount, nextType, prevType, restart, help, staminaToggle, debugToggle, unlockCursor;
         InputAction padMove, padLook, padSprint, padAim, padFire, padArrowUp, padArrowDown, padAny;
 
         public Vector2 Move { get; private set; }
@@ -25,6 +25,7 @@ namespace Hollowstring
         public bool SprintHeld { get; private set; }
         public bool CrouchPressed { get; private set; }
         public bool JumpPressed { get; private set; }
+        public bool RollPressed { get; private set; }
         public bool AimHeld { get; private set; }
         public bool FirePressed { get; private set; }
         /// <summary>+1 / -1 on the frame the wheel scrolls, else 0.</summary>
@@ -62,6 +63,8 @@ namespace Hollowstring
             crouch = map.AddAction("Crouch", InputActionType.Button, "<Keyboard>/leftCtrl");
             crouch.AddBinding("<Keyboard>/c");
             jump = map.AddAction("Jump", InputActionType.Button, "<Keyboard>/space");
+            roll = map.AddAction("Roll", InputActionType.Button, "<Keyboard>/leftAlt");
+            roll.AddBinding("<Keyboard>/v");
             aim = map.AddAction("Aim", InputActionType.Button, "<Mouse>/rightButton");
             fire = map.AddAction("Fire", InputActionType.Button, "<Mouse>/leftButton");
             arrowCount = map.AddAction("ArrowCount", InputActionType.Value, "<Mouse>/scroll/y");
@@ -83,6 +86,7 @@ namespace Hollowstring
             padArrowDown = map.AddAction("PadArrowCountDown", InputActionType.Button, "<Gamepad>/dpad/down");
             crouch.AddBinding("<Gamepad>/buttonEast");
             jump.AddBinding("<Gamepad>/buttonSouth");
+            roll.AddBinding("<Gamepad>/buttonWest");
             nextType.AddBinding("<Gamepad>/rightShoulder");
             nextType.AddBinding("<Gamepad>/dpad/right");
             prevType.AddBinding("<Gamepad>/leftShoulder");
@@ -156,6 +160,7 @@ namespace Hollowstring
 
             CrouchPressed = crouch.WasPressedThisFrame();
             JumpPressed = jump.WasPressedThisFrame();
+            RollPressed = roll.WasPressedThisFrame();
             AimHeld = (active && aim.IsPressed()) || padAim.IsPressed();
             FirePressed = (active && !swallowClick && fire.WasPressedThisFrame()) || padFire.WasPressedThisFrame();
 

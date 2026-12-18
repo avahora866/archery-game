@@ -24,7 +24,8 @@ namespace Hollowstring.EditorTools
         const string ResourcesFolder = "Assets/Hollowstring/Resources";
         public const string PrefabPath = ResourcesFolder + "/MixamoCharacter.prefab";
 
-        enum Slot { None, Character, Idle, Walk, Run, CrouchIdle, CrouchWalk, Jump, Fall, Climb, Hang, Aim }
+        enum Slot { None, Character, Idle, Walk, Run, CrouchIdle, CrouchWalk, Jump, Fall, Land, Climb, Hang, Aim, Roll,
+                    AimWalkForward, AimWalkBack, AimWalkLeft, AimWalkRight }
 
         static readonly Dictionary<string, Slot> FileNames = new Dictionary<string, Slot>
         {
@@ -42,13 +43,23 @@ namespace Hollowstring.EditorTools
             // Mixamo's longbow pack, under the names it downloads with.
             { "standingidle01", Slot.Idle }, { "standingidle", Slot.Idle },
             { "standingaimoverdraw", Slot.Aim },
+            { "standingwalkforward", Slot.Walk }, { "standingrunforward", Slot.Run },
+            { "standingaimwalkforward", Slot.AimWalkForward }, { "standingaimwalkback", Slot.AimWalkBack },
+            { "standingaimwalkleft", Slot.AimWalkLeft }, { "standingaimwalkright", Slot.AimWalkRight },
+            { "standingdiveforward", Slot.Roll }, { "roll", Slot.Roll }, { "diveroll", Slot.Roll },
+            { "fallaloop", Slot.Fall },
+            { "land", Slot.Land }, { "landing", Slot.Land },
+            { "fallalandtostandingidle01", Slot.Land }, { "fallalandtostandingidle02", Slot.Land },
         };
 
         /// <summary>
         /// Clips that win when two files fill the same slot: the longbow pack's idle holds the bow,
         /// so it beats a plain Idle.fbx.
         /// </summary>
-        static readonly HashSet<string> Preferred = new HashSet<string> { "standingidle01", "standingidle", "standingaimoverdraw" };
+        static readonly HashSet<string> Preferred = new HashSet<string>
+        {
+            "standingidle01", "standingidle", "standingaimoverdraw", "standingwalkforward", "standingrunforward"
+        };
 
         static string KeyOf(string path)
         {
@@ -67,9 +78,20 @@ namespace Hollowstring.EditorTools
             { "crouching", 0.65f },
         };
 
+        /// <summary>
+        /// Clips cut down to the part the game uses, as fractions of the clip: the female pack's jump
+        /// spends its first third crouching to take off and ends standing back up, so only the leap
+        /// itself is kept (about 0.6 s, matching the game's jump).
+        /// </summary>
+        static readonly Dictionary<string, (float from, float to)> TrimRange = new Dictionary<string, (float, float)>
+        {
+            { "jump", (0.33f, 0.72f) },
+        };
+
         static readonly HashSet<Slot> Looping = new HashSet<Slot>
         {
-            Slot.Idle, Slot.Walk, Slot.Run, Slot.CrouchIdle, Slot.CrouchWalk, Slot.Fall, Slot.Climb, Slot.Hang, Slot.Aim
+            Slot.Idle, Slot.Walk, Slot.Run, Slot.CrouchIdle, Slot.CrouchWalk, Slot.Fall, Slot.Climb, Slot.Hang, Slot.Aim,
+            Slot.AimWalkForward, Slot.AimWalkBack, Slot.AimWalkLeft, Slot.AimWalkRight
         };
 
         static Slot SlotOf(string path) => FileNames.TryGetValue(KeyOf(path), out Slot slot) ? slot : Slot.None;
@@ -87,7 +109,7 @@ namespace Hollowstring.EditorTools
         // the import settings below change, or clips already in the folder keep the old settings
         // (as happened when root motion stopped being baked: walk, run and sneak kept walking ahead
         // of the character and snapping back every step).
-        public override uint GetVersion() => 3;
+        public override uint GetVersion() => 5;
 
         void OnPreprocessModel()
         {
@@ -111,6 +133,12 @@ namespace Hollowstring.EditorTools
             HoldFrom.TryGetValue(KeyOf(assetPath), out float holdFrom);
             foreach (var clip in clips)
             {
+                if (TrimRange.TryGetValue(KeyOf(assetPath), out var trim))
+                {
+                    float first = clip.firstFrame, last = clip.lastFrame;
+                    clip.firstFrame = Mathf.Round(Mathf.Lerp(first, last, trim.from));
+                    clip.lastFrame = Mathf.Round(Mathf.Lerp(first, last, trim.to));
+                }
                 if (holdFrom > 0f)
                 {
                     clip.firstFrame = Mathf.Round(Mathf.Lerp(clip.firstFrame, clip.lastFrame, holdFrom));
@@ -136,12 +164,28 @@ namespace Hollowstring.EditorTools
         {
             if (imported.Concat(deleted).Concat(moved).Concat(movedFrom).Any(IsSourceFbx))
             {
+                // Remembered across a script reload: clips imported together with a script change
+                // otherwise lose the queued build when the reload clears delayCall.
+                SessionState.SetBool(BuildPendingKey, true);
                 EditorApplication.delayCall -= BuildAutomatically;
                 EditorApplication.delayCall += BuildAutomatically;
             }
         }
 
-        static void BuildAutomatically() => Build(false);
+        const string BuildPendingKey = "Hollowstring.MixamoBuildPending";
+
+        [InitializeOnLoadMethod]
+        static void ResumePendingBuild()
+        {
+            if (SessionState.GetBool(BuildPendingKey, false)) EditorApplication.delayCall += BuildAutomatically;
+        }
+
+        static void BuildAutomatically()
+        {
+            EditorApplication.delayCall -= BuildAutomatically;
+            SessionState.SetBool(BuildPendingKey, false);
+            Build(false);
+        }
 
         [MenuItem("Hollowstring/Rebuild Mixamo Character")]
         static void BuildFromMenu() => Build(true);
@@ -201,11 +245,31 @@ namespace Hollowstring.EditorTools
         }
 
         public const string RunReferenceParameter = "RunReferenceSpeed";
+        public const string AimWalkReferenceParameter = "AimWalkReferenceSpeed";
         const float WalkThreshold = 1.6f;
         const float RunThreshold = 3.6f;
 
+        /// <summary>
+        /// How fast a clip travels on its own (m/s), from its root motion, so the blend points sit where
+        /// the feet don't slide. Clips downloaded "In Place" have none; those get the fallback.
+        /// </summary>
+        static float PaceOf(AnimationClip clip, float fallback)
+        {
+            if (clip == null) return fallback;
+            Vector3 v = clip.averageSpeed;
+            float pace = new Vector2(v.x, v.z).magnitude;
+            return pace > 0.3f ? pace : fallback;
+        }
+
         static AnimatorController BuildController(Dictionary<Slot, AnimationClip> clips)
         {
+            clips.TryGetValue(Slot.Walk, out var walkClip);
+            clips.TryGetValue(Slot.Run, out var runClip);
+            float walkThreshold = PaceOf(walkClip, WalkThreshold);
+            float runThreshold = Mathf.Max(PaceOf(runClip, RunThreshold), walkThreshold + 0.5f);
+            clips.TryGetValue(Slot.AimWalkForward, out var aimForwardClip);
+            float aimWalkSpeed = PaceOf(aimForwardClip, 1.1f);
+
             string path = GeneratedFolder + "/MixamoCharacter.controller";
             AssetDatabase.DeleteAsset(path);
             var controller = AnimatorController.CreateAnimatorControllerAtPath(path);
@@ -219,6 +283,13 @@ namespace Hollowstring.EditorTools
             controller.AddParameter("Aiming", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Climbing", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Hanging", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Rolling", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Landing", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("RollSpeed", AnimatorControllerParameterType.Float);
+            controller.AddParameter("MoveX", AnimatorControllerParameterType.Float);
+            controller.AddParameter("MoveZ", AnimatorControllerParameterType.Float);
+            controller.AddParameter("AimMotionSpeed", AnimatorControllerParameterType.Float);
+            controller.AddParameter(AimWalkReferenceParameter, AnimatorControllerParameterType.Float);
             // Read by CharacterAnimator: above this speed the run clip is played faster instead of sliding.
             controller.AddParameter(RunReferenceParameter, AnimatorControllerParameterType.Float);
             // Playback rate of the climb and hang clips, so they pause when the player holds still.
@@ -226,8 +297,9 @@ namespace Hollowstring.EditorTools
             var parameters = controller.parameters;
             foreach (var p in parameters)
             {
-                if (p.name == "MotionSpeed") p.defaultFloat = 1f;
-                if (p.name == RunReferenceParameter) p.defaultFloat = RunThreshold;
+                if (p.name == "MotionSpeed" || p.name == "RollSpeed" || p.name == "AimMotionSpeed") p.defaultFloat = 1f;
+                if (p.name == RunReferenceParameter) p.defaultFloat = runThreshold;
+                if (p.name == AimWalkReferenceParameter) p.defaultFloat = aimWalkSpeed;
                 if (p.name == "Grounded") p.defaultBool = true;
             }
             controller.parameters = parameters;
@@ -249,8 +321,8 @@ namespace Hollowstring.EditorTools
             tree.blendParameter = "Speed";
             tree.useAutomaticThresholds = false;
             AddChild(tree, Get(Slot.Idle, Slot.Walk, Slot.Run), 0f);
-            AddChild(tree, Get(Slot.Walk, Slot.Run, Slot.Idle), WalkThreshold);
-            AddChild(tree, Get(Slot.Run, Slot.Walk, Slot.Idle), RunThreshold);
+            AddChild(tree, Get(Slot.Walk, Slot.Run, Slot.Idle), walkThreshold);
+            AddChild(tree, Get(Slot.Run, Slot.Walk, Slot.Idle), runThreshold);
             locomotion.speedParameter = "MotionSpeed";
             locomotion.speedParameterActive = true;
             sm.defaultState = locomotion;
@@ -274,18 +346,48 @@ namespace Hollowstring.EditorTools
             // A dedicated hang clip is an idle loop and plays normally; the climb clip stood in for it pauses.
             if (hang != null && !clips.ContainsKey(Slot.Hang)) { hang.speedParameter = "ClimbSpeed"; hang.speedParameterActive = true; }
 
+            // Roll: the dive clip, sped up or slowed to fit the roll's length (RollSpeed).
+            AnimatorState roll = AddClipState(sm, "Roll", Get(Slot.Roll));
+            if (roll != null) { roll.speedParameter = "RollSpeed"; roll.speedParameterActive = true; }
+            // Landing from a long fall: the start of the land-to-idle clip, cut short by CharacterAnimator.
+            AnimatorState land = AddClipState(sm, "Land", Get(Slot.Land));
+
+            // Moving while aiming: the body faces the camera, so the legs strafe. A 2D blend on the
+            // velocity relative to the character (MoveX right, MoveZ forward, m/s), each clip placed
+            // at its own pace; faster than that the blend is sped up through AimMotionSpeed.
+            AnimatorState aimMove = null;
+            if (clips.ContainsKey(Slot.AimWalkForward) && clips.ContainsKey(Slot.AimWalkLeft) && clips.ContainsKey(Slot.AimWalkRight))
+            {
+                aimMove = controller.CreateBlendTreeInController("AimMove", out BlendTree strafe, 0);
+                strafe.blendType = BlendTreeType.FreeformDirectional2D;
+                strafe.blendParameter = "MoveX";
+                strafe.blendParameterY = "MoveZ";
+                if (Get(Slot.Idle) != null) strafe.AddChild(Get(Slot.Idle), Vector2.zero);
+                strafe.AddChild(clips[Slot.AimWalkForward], new Vector2(0f, aimWalkSpeed));
+                if (clips.TryGetValue(Slot.AimWalkBack, out var back)) strafe.AddChild(back, new Vector2(0f, -PaceOf(back, aimWalkSpeed)));
+                strafe.AddChild(clips[Slot.AimWalkLeft], new Vector2(-PaceOf(clips[Slot.AimWalkLeft], aimWalkSpeed), 0f));
+                strafe.AddChild(clips[Slot.AimWalkRight], new Vector2(PaceOf(clips[Slot.AimWalkRight], aimWalkSpeed), 0f));
+                aimMove.speedParameter = "AimMotionSpeed";
+                aimMove.speedParameterActive = true;
+            }
+
             // Any State transitions with mutually exclusive conditions, in priority order.
             const AnimatorConditionMode T = AnimatorConditionMode.If, F = AnimatorConditionMode.IfNot;
             if (climb != null) AnyTo(sm, climb, (T, "Climbing"));
             if (hang != null) AnyTo(sm, hang, (T, "Hanging"));
-            if (jump != null) AnyTo(sm, jump, (T, "Jump"), (F, "Climbing"), (F, "Hanging"));
-            if (fall != null) AnyTo(sm, fall, (T, "FreeFall"), (F, "Climbing"), (F, "Hanging"));
-            if (crouch != null)
-                AnyTo(sm, crouch, (T, "Grounded"), (T, "Crouch"), (F, "Jump"), (F, "FreeFall"), (F, "Climbing"), (F, "Hanging"));
+            if (roll != null) AnyTo(sm, roll, (T, "Rolling"), (F, "Climbing"), (F, "Hanging"));
+            if (jump != null) AnyTo(sm, jump, (T, "Jump"), (F, "Climbing"), (F, "Hanging"), (F, "Rolling"));
+            if (fall != null) AnyTo(sm, fall, (T, "FreeFall"), (F, "Climbing"), (F, "Hanging"), (F, "Rolling"));
+            var grounded = new List<(AnimatorConditionMode, string)> { (T, "Grounded"), (F, "Jump"), (F, "FreeFall"), (F, "Climbing"), (F, "Hanging"), (F, "Rolling") };
+            (AnimatorConditionMode, string)[] With(params (AnimatorConditionMode, string)[] more) => grounded.Concat(more).ToArray();
+            if (land != null) AnyTo(sm, land, With((T, "Landing"), (F, "Crouch")));
+            if (land != null) grounded.Add((F, "Landing"));
+            if (crouch != null) AnyTo(sm, crouch, With((T, "Crouch")));
             // Without crouch clips, crouching just stays in locomotion (a slower walk).
-            var toLocomotion = new List<(AnimatorConditionMode, string)> { (T, "Grounded"), (F, "Jump"), (F, "FreeFall"), (F, "Climbing"), (F, "Hanging") };
-            if (crouch != null) toLocomotion.Add((F, "Crouch"));
-            AnyTo(sm, locomotion, toLocomotion.ToArray());
+            if (crouch != null) grounded.Add((F, "Crouch"));
+            if (aimMove != null) AnyTo(sm, aimMove, With((T, "Aiming")));
+            if (aimMove != null) grounded.Add((F, "Aiming"));
+            AnyTo(sm, locomotion, grounded.ToArray());
 
             // Upper-body aim layer, so the bow comes up while walking.
             if (clips.TryGetValue(Slot.Aim, out var aimClip))

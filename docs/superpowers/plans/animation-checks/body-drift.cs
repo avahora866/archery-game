@@ -12,7 +12,7 @@ using Hollowstring;
 
 internal class CommandScript : IRunCommand
 {
-    const string ResultPath = "C:/Users/avaho/AppData/Local/Temp/claude/s/800250100313/scratchpad/anim/body-drift.result";
+    static readonly string ResultPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hollowstring-body-drift.result");
 
     public void Execute(ExecutionResult result)
     {

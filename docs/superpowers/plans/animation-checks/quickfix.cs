@@ -11,7 +11,7 @@ using Hollowstring;
 
 internal class CommandScript : IRunCommand
 {
-    const string ResultPath = "C:/Users/avaho/AppData/Local/Temp/claude/s/800250100313/scratchpad/anim/quickfix.result";
+    static readonly string ResultPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hollowstring-quickfix.result");
 
     public void Execute(ExecutionResult result)
     {
@@ -35,8 +35,7 @@ internal class CommandScript : IRunCommand
         Check("crouch walk still Sneak Walk", ClipFile("Crouch", 1) == "Sneak Walk.fbx", ClipFile("Crouch", 1));
         Check("upper-body aim layer exists", controller.layers.Length == 2, controller.layers.Length + " layers");
         Check("aim clip is standing aim overdraw", ClipFile("Aim", 0) == "standing aim overdraw.fbx", ClipFile("Aim", 0));
-        Check("walk thresholds match the setup script", controller.layers[0].stateMachine.states
-            .Select(s => s.state.motion).OfType<BlendTree>().First().children.Select(c => c.threshold).SequenceEqual(new[] { 0f, 1.6f, 3.6f }));
+        // Walk and run thresholds now follow the clips' own pace: anim-packs.cs checks them.
 
         var player = GameObject.Find("Player");
         var anim = player.GetComponentInChildren<Animator>();
@@ -66,6 +65,7 @@ internal class CommandScript : IRunCommand
             Vector3 lh = anim.GetBoneTransform(HumanBodyBones.LeftHand).position;
             Vector3 hips = anim.GetBoneTransform(HumanBodyBones.Hips).position;
             Check("bow arm is raised while aiming", lh.y - hips.y > 0.35f, (lh.y - hips.y).ToString("F2") + " m above hips");
+            Check("bow still in the left hand while aiming", handBow != null && Vector3.Distance(handBow.transform.position, lh) < 0.35f);
             InputSystem.QueueStateEvent(pad, new GamepadState());
             InputSystem.RemoveDevice(pad);
             EditorApplication.update -= tick;
