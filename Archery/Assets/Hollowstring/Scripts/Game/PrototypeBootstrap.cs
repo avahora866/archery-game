@@ -23,8 +23,8 @@ namespace Hollowstring
         static readonly Color GuardTint = new Color(1f, 0.38f, 0.32f);
         static readonly Color ArcherTint = new Color(0.45f, 0.6f, 1f);
 
-        [Tooltip("Animated character for the player. Leave empty to use the Starter Assets robot " +
-                 "(PlayerArmature) automatically if it is imported, or the placeholder capsule if not.")]
+        [Tooltip("Animated character for the player. Leave empty to use, in order: the Mixamo character built from " +
+                 "Characters/Mixamo (Resources/MixamoCharacter), the Starter Assets robot if imported, or the placeholder capsule.")]
         public GameObject characterPrefab;
 
         [Tooltip("Animated character for the guards (tinted red, archers blue). Leave empty to reuse the player's character.")]
@@ -36,12 +36,13 @@ namespace Hollowstring
             List<ArrowType> arrowTypes = LoadArrowTypes();
 
             GameObject model = characterPrefab;
+            if (model == null) model = Resources.Load<GameObject>("MixamoCharacter");
 #if UNITY_EDITOR
             if (model == null) model = CharacterModel.FindStarterAssetsCharacter();
 #endif
             if (model == null)
-                Debug.Log("Hollowstring: no character model found, using the placeholder. Import Starter Assets - Third Person " +
-                          "(or assign Character Prefab on Prototype Bootstrap) for an animated character.");
+                Debug.Log("Hollowstring: no character model found, using the placeholder. Drop Mixamo files into " +
+                          "Assets/Hollowstring/Characters/Mixamo (see the README there) for an animated character.");
 
             var player = CreatePlayer(level.playerSpawn, level.playerYaw, model, out var move, out var input, out var climb,
                 out var bow, out var visibility, out var health);
@@ -133,7 +134,8 @@ namespace Hollowstring
             bowPivot.SetParent(go.transform, false);
             bowPivot.localPosition = new Vector3(-0.12f, 1.42f, 0.15f);
             // Same bow model the archer carries; its string sits at z = 0.42 - 0.18 = 0.24.
-            WeaponProps.BuildBow(bowPivot).localPosition = new Vector3(0f, 0f, 0.42f);
+            Transform pivotBow = WeaponProps.BuildBow(bowPivot);
+            pivotBow.localPosition = new Vector3(0f, 0f, 0.42f);
 
             var nocked = new GameObject("Nocked Arrow").transform;
             nocked.SetParent(bowPivot, false);
@@ -149,8 +151,31 @@ namespace Hollowstring
             bow.nockedArrow = nocked;
             bow.muzzle = muzzle;
 
+            // A character with a bow-aim animation holds the bow in its left hand instead. The pivot
+            // stays (invisible) as the arrow spawn point, and arrows still fly along the camera's aim.
+            if (animator != null && animator.isHuman && HasClip(animator, "Aim"))
+            {
+                Transform handBow = WeaponProps.BuildBow(go.transform);
+                if (WeaponAttachment.Attach(handBow, animator, false, WeaponAttachment.Kind.Bow, go.transform, null))
+                {
+                    pivotBow.gameObject.SetActive(false);
+                    nocked.gameObject.SetActive(false);
+                    bow.nockedArrow = null;
+                }
+                else
+                {
+                    Object.Destroy(handBow.gameObject);
+                }
+            }
+
             GameLayers.SetLayerRecursively(go, GameLayers.Player);
             return go;
+        }
+
+        static bool HasClip(Animator animator, string clipName)
+        {
+            var controller = animator.runtimeAnimatorController;
+            return controller != null && controller.animationClips.Any(c => c != null && c.name == clipName);
         }
 
         static ThirdPersonCamera CreateCamera()

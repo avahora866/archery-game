@@ -1,0 +1,37 @@
+# Mixamo character: drop the files here
+
+Put your Mixamo downloads in this folder. Unity sets them up automatically: Humanoid rig, clips set to loop and stay in place, an Animator Controller, and `Resources/MixamoCharacter.prefab`. The prototype then uses that prefab for the player and the guards. To run the setup again by hand, use **Hollowstring → Rebuild Mixamo Character**.
+
+## 1. The character
+
+1. Go to [mixamo.com](https://www.mixamo.com) and sign in with a free Adobe account.
+2. On the **Characters** tab, pick any character.
+3. Click **Download**. Set **Format: FBX for Unity (.fbx)** and **Pose: T-pose**.
+4. Save it here as **`Character.fbx`**.
+
+## 2. The animations
+
+For each animation:
+1. On the **Animations** tab, search for it.
+2. Tick **In Place** if the option is shown.
+3. Click **Download**. Set **Format: FBX for Unity (.fbx)** and **Skin: Without Skin**.
+4. Rename the file to the name in the left column.
+
+| Save as | Mixamo search (suggestion) | Needed? |
+| --- | --- | --- |
+| `Idle.fbx` | Idle (or "Breathing Idle") | **Required** |
+| `Walk.fbx` | Walking | **Required** |
+| `Run.fbx` | Running | **Required** |
+| `CrouchIdle.fbx` | Crouching Idle | Optional |
+| `CrouchWalk.fbx` | Crouched Walking (or Sneak Walk) | Optional |
+| `Jump.fbx` | Jumping | Optional |
+| `Fall.fbx` | Falling Idle | Optional |
+| `Climb.fbx` | Climbing (Climbing Up Wall) | Optional |
+| `Hang.fbx` | Hanging Idle | Optional |
+| `Aim.fbx` | Standing Aim Overdraw (from the bow and arrow set) | Optional |
+
+If `Aim.fbx` is present, the bow moves into the character's left hand and comes up when you aim. Names aren't case-sensitive, and spaces and underscores are ignored, so `crouch_walk.fbx` also works. The Console lists which clips were found and which are missing.
+
+## Git
+
+The files in this folder and the generated prefab are ignored by Git (see `.gitignore`). Mixamo's terms don't allow redistributing its characters and animations as raw files, so they stay on your machine. If your repository is private and you want to commit them, remove those lines from `.gitignore`.

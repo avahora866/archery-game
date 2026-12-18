@@ -14,15 +14,17 @@ A third-person stealth archery prototype in Unity 6 (URP). It tests the three th
 
 You don't need to bake or set anything up first. The `Prototype Bootstrap` object in the scene builds the greybox level, bakes the NavMesh, and spawns the player, camera, enemies and HUD at runtime. All of it is defined in code, so the whole prototype is version controlled.
 
-## Using the Unity robot character (Starter Assets)
+## Characters (Mixamo)
 
-The player and guards are built from simple shapes until you import Unity's free **Starter Assets – Third Person** package. After that, the game picks up its robot automatically and uses it for everyone: the player in its normal colours, guards tinted red and the tower archer tinted blue. The player's robot animates idle, walk, run, jump and fall, and the guards walk and run from their NavMesh movement. Guards carry a sword in the right hand and the archer a bow in the left. The weapons follow the robot's hand bones, and guards raise the sword and chop when they attack. The package isn't committed to this repo, because the Asset Store licence doesn't allow redistributing it.
+The player and guards are built from simple shapes until you add a character. The supported route is a free [Mixamo](https://www.mixamo.com) character:
 
-1. Add **Starter Assets – Third Person** to your Unity account from the Asset Store (it's free). In Unity 6 it may be listed as *Starter Assets: Character Controllers | URP*.
-2. In Unity, open **Window → Package Manager → My Assets**, find the package, then **Download** and **Import**. If Unity asks to install dependencies (Input System, Cinemachine), say yes.
-3. Press Play. The bootstrap finds the `PlayerArmature` prefab, strips its own controller and camera scripts, and drives its Animator from this prototype's movement.
+1. Download a character and a few animations from Mixamo, following `Archery/Assets/Hollowstring/Characters/Mixamo/README.md`. Only `Character`, `Idle`, `Walk` and `Run` are required. Crouch, jump, fall, climb, hang and bow-aim clips are optional.
+2. Drop the FBX files into that folder in Unity.
+3. Press Play.
 
-To use a different character, such as a Mixamo prefab, drag it onto **Character Prefab** on the `Prototype Bootstrap` object in the scene. Use **Enemy Character Prefab** to give the guards a different model from the player. You'll need that assignment for standalone builds as well, because the automatic search only works in the editor. The animator driver also sets `Crouch`, `Aiming`, `Climbing` and `Hanging` parameters if your Animator Controller has them, so Mixamo clips can be added later without code changes. Starter Assets has no crouch, climb or bow animations, so the robot uses its idle pose for those for now.
+An editor script imports the files as a Humanoid rig with in-place, looping clips. It also builds an Animator Controller and saves `Resources/MixamoCharacter.prefab`. Everyone uses that prefab: the player in its own colours, guards tinted red and the tower archer tinted blue. Guards hold a sword in the right hand and the archer a bow in the left, and both follow the hand bones. If you added the aim clip, the player's bow moves into the left hand and comes up when you aim. Run **Hollowstring → Rebuild Mixamo Character** to rebuild by hand. The Mixamo files stay out of Git (see `.gitignore`).
+
+**Other characters:** drag any humanoid prefab onto **Character Prefab** (and optionally **Enemy Character Prefab**) on the `Prototype Bootstrap` object. If you imported Unity's Starter Assets, its `PlayerArmature` robot is still picked up automatically in the editor when there's no Mixamo character.
 
 ## Controls
 
