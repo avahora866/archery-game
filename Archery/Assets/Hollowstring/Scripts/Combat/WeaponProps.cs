@@ -38,6 +38,16 @@ namespace Hollowstring
             var root = new GameObject("Bow").transform;
             root.SetParent(parent, false);
 
+            // A bow model from Assets/Hollowstring/Models/Bow (built by BowModelSetup) replaces the boxes.
+            var model = Resources.Load<GameObject>("BowModel");
+            if (model != null)
+            {
+                var copy = Object.Instantiate(model, root, false);
+                copy.name = "Model";
+                GameLayers.SetLayerRecursively(copy, parent.gameObject.layer);
+                return root;
+            }
+
             Part(root, PrimitiveType.Cube, Vector3.zero, new Vector3(0.04f, 0.14f, 0.05f), Leather, Quaternion.identity);
 
             // Each limb is a chain of segments along a curve z = -k*y^2, so the tips sit behind

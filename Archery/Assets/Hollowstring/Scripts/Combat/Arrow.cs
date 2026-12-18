@@ -106,13 +106,45 @@ namespace Hollowstring
             trail.sharedMaterial = ImpactFx.FxMaterial;
         }
 
-        /// <summary>Builds the arrow mesh out of primitives. Also used for the nocked arrow on the bow.</summary>
+        static readonly Dictionary<(Material, Color), Material> TintedHeads = new Dictionary<(Material, Color), Material>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetModelCache() => TintedHeads.Clear();
+
+        /// <summary>
+        /// Builds the arrow's look: the arrow model from Assets/Hollowstring/Models/Bow if there is one
+        /// (its point tinted the arrow type's colour), otherwise boxes. Also used for the nocked arrow.
+        /// </summary>
         public static void BuildVisual(Transform parent, Color headColor)
         {
+            var model = Resources.Load<GameObject>("ArrowModel");
+            if (model != null)
+            {
+                var copy = Object.Instantiate(model, parent, false);
+                copy.name = "Model";
+                GameLayers.SetLayerRecursively(copy, parent.gameObject.layer);
+                foreach (var r in copy.GetComponentsInChildren<Renderer>(true))
+                {
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    if (r.name == "Head") r.sharedMaterial = TintedHead(r.sharedMaterial, headColor);
+                }
+                return;
+            }
+
             CreatePart(parent, PrimitiveType.Cube, new Vector3(0f, 0f, -Length * 0.5f), new Vector3(0.025f, 0.025f, Length), new Color(0.55f, 0.4f, 0.25f));
             CreatePart(parent, PrimitiveType.Cube, new Vector3(0f, 0f, -0.04f), new Vector3(0.06f, 0.02f, 0.1f), headColor);
             CreatePart(parent, PrimitiveType.Cube, new Vector3(0f, 0f, -Length + 0.06f), new Vector3(0.005f, 0.08f, 0.12f), new Color(0.9f, 0.9f, 0.85f));
             CreatePart(parent, PrimitiveType.Cube, new Vector3(0f, 0f, -Length + 0.06f), new Vector3(0.08f, 0.005f, 0.12f), new Color(0.9f, 0.9f, 0.85f));
+        }
+
+        static Material TintedHead(Material source, Color color)
+        {
+            if (source == null) return MaterialLibrary.Get(color);
+            if (TintedHeads.TryGetValue((source, color), out var tinted) && tinted != null) return tinted;
+            tinted = new Material(source);
+            tinted.SetColor("_BaseColor", color);
+            TintedHeads[(source, color)] = tinted;
+            return tinted;
         }
 
         static void CreatePart(Transform parent, PrimitiveType type, Vector3 localPos, Vector3 scale, Color color)
