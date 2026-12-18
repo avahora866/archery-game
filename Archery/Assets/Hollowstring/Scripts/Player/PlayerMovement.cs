@@ -36,7 +36,7 @@ namespace Hollowstring
         public float crouchHeight = 1.15f;
 
         [Header("Jumping and falling")]
-        public float jumpHeight = 1.2f;
+        public float jumpHeight = 1.5f;
         public float gravity = -22f;
         public float fallDamageHeight = 4f;
         public float fallDamagePerMeter = 12f;

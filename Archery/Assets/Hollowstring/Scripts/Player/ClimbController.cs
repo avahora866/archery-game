@@ -45,7 +45,7 @@ namespace Hollowstring
         public float regrabCooldown = 0.35f;
 
         [Header("Ladders and ropes")]
-        public float ladderClimbSpeed = 1.4f;
+        public float ladderClimbSpeed = 0.9f;
         public float ropeClimbSpeed = 0.6f;
         [Tooltip("How close (m, sideways) the character must be to a ladder or rope to grab it.")]
         public float lineGrabRadius = 0.75f;
@@ -71,7 +71,8 @@ namespace Hollowstring
         Vector3 lineFacing;
 
         const float LadderStandOff = 0.4f;
-        const float RopeStandOff = 0.28f;
+        // The rope clip's hands are right above its feet, so the body hangs almost on the rope.
+        const float RopeStandOff = 0.1f;
 
         // Scripted moves (pull-up, vault, mantle) follow a quadratic Bezier curve.
         Vector3 moveStart, moveControl, moveEnd;
@@ -515,6 +516,7 @@ namespace Hollowstring
         {
             Vector3 feet = transform.position;
             Vector3 control = new Vector3(feet.x, ledge.point.y + 0.5f, feet.z);
+            IsVault = false;
             StartScriptedMove(ledge.standPoint, control, pullUpDuration, ledge.standCrouched, -ledge.normal, Vector3.zero);
             DebugStatus = "Pulling up";
         }

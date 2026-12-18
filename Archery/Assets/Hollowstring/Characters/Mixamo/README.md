@@ -53,6 +53,7 @@ Packs download as a zip with all the settings above, plus **Pose: T-pose**. Unzi
 | `Climbing Ladder.fbx` | `Ladder` |
 | `Climbing A Rope.fbx` | `Rope` |
 | `Vault Over Box.fbx` | `Vault`; only the hop is used (the run-up and the standing about after landing are trimmed off) |
+| `Sprint To Wall Climb.fbx` | `ClimbUp`: climbing onto boxes and ledges, and off the top of ladders and ropes; the sprint at the start is trimmed off. Falls back to the wall-climb clip |
 
 Anything else, rename to the names in the table. The walk and run blend points follow each clip's own pace, so the feet match the ground whichever clips you use. Clips without "In Place" are fine: the import keeps them in place. Don't drop the whole pack into this folder, because files with other names are ignored and only add clutter.
 

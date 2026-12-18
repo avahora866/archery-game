@@ -1,6 +1,6 @@
 // Ladders and ropes: walk into each one, climb to the top and step off onto what it leads to,
 // with the Ladder or Rope clip playing on the way, the body facing the ladder or rope, and the
-// clip rising about as fast as she does; climb back down the scaffold ladder from its
+// clip rising about as fast as she does, and on ropes her hands on the rope; climb back down the scaffold ladder from its
 // top; and grab the scaffold rope by jumping into it. Guards are switched off. Play mode; ~30 s.
 using UnityEngine;
 using UnityEditor;
@@ -38,17 +38,17 @@ internal class CommandScript : IRunCommand
 
         var cases = new List<Case>
         {
-            new Case { name = "scaffold ladder: walk in, climb up onto the platform", start = new Vector3(-38f, 0.05f, -68f), yaw = 90f, duration = 5f, expectState = MovementState.Ladder, expectClip = "Ladder", endY = 4f },
-            new Case { name = "scaffold ladder: walk off the top, climb back down", teleport = false, yaw = 90f, stickY = -1f, duration = 5f, expectState = MovementState.Ladder, expectClip = "Ladder", endY = 0f },
+            new Case { name = "scaffold ladder: walk in, climb up onto the platform", start = new Vector3(-38f, 0.05f, -68f), yaw = 90f, duration = 6f, expectState = MovementState.Ladder, expectClip = "Ladder", endY = 4f },
+            new Case { name = "scaffold ladder: walk off the top, climb back down", teleport = false, yaw = 90f, stickY = -1f, duration = 7f, expectState = MovementState.Ladder, expectClip = "Ladder", endY = 0f },
             new Case { name = "scaffold rope: walk in, climb up onto the platform", start = new Vector3(-30.5f, 0.05f, -69.2f), yaw = 270f, duration = 8f, expectState = MovementState.Rope, expectClip = "Rope", endY = 4f },
-            new Case { name = "scaffold rope: jump into it", start = new Vector3(-29.3f, 0.05f, -69.2f), yaw = 270f, jumpAfter = 0.25f, duration = 0.9f, stickY = 1f, expectState = MovementState.Rope, expectClip = "Rope" },
-            new Case { name = "keep ladder: up onto the keep roof", start = new Vector3(21f, 0.05f, 19.5f), yaw = 0f, duration = 6f, expectState = MovementState.Ladder, expectClip = "Ladder", endY = 5f },
+            new Case { name = "scaffold rope: jump into it", start = new Vector3(-29.3f, 0.05f, -69.2f), yaw = 270f, jumpAfter = 0.25f, duration = 1.8f, stickY = 1f, expectState = MovementState.Rope, expectClip = "Rope" },
+            new Case { name = "keep ladder: up onto the keep roof", start = new Vector3(21f, 0.05f, 19.5f), yaw = 0f, duration = 8f, expectState = MovementState.Ladder, expectClip = "Ladder", endY = 5f },
             new Case { name = "tower rope: up onto the north-west tower", start = new Vector3(-0.5f, 0.05f, 42.2f), yaw = 90f, duration = 18f, expectState = MovementState.Rope, expectClip = "Rope", endY = 10f },
         };
 
         var sb = new StringBuilder();
         int index = -1, phase = 0; double t0 = 0; bool sawState = false, sawClip = false, jumped = false, released = false;
-        float worstFacing = 0f, paceSum = 0f; int paceCount = 0;
+        float worstFacing = 0f, paceSum = 0f, handSum = 0f; int paceCount = 0, handCount = 0;
         EditorApplication.CallbackFunction tick = null;
         tick = () =>
         {
@@ -73,7 +73,7 @@ internal class CommandScript : IRunCommand
                     player.transform.rotation = Quaternion.Euler(0f, c.yaw, 0f);
                 }
                 typeof(ThirdPersonCamera).GetProperty("Yaw").SetValue(cam, c.yaw);
-                sawState = sawClip = jumped = released = false; worstFacing = 0f; paceSum = 0f; paceCount = 0; phase = 1; t0 = EditorApplication.timeSinceStartup;
+                sawState = sawClip = jumped = released = false; worstFacing = 0f; paceSum = 0f; paceCount = 0; handSum = 0f; handCount = 0; phase = 1; t0 = EditorApplication.timeSinceStartup;
                 return;
             }
             var cs = cases[index];
@@ -96,6 +96,16 @@ internal class CommandScript : IRunCommand
                 if (!anim.IsInTransition(0)) worstFacing = Mathf.Max(worstFacing, Vector3.Angle(body, root));
                 // Pace: how fast the clip rises at its current speed, against how fast she climbs.
                 float climb = Mathf.Abs(move.Velocity.y);
+                // Hands on the rope: how far the wrists are from the rope's line, across the floor.
+                var line = player.GetComponent<ClimbController>().CurrentLine;
+                if (line != null && line.kind == ClimbLine.Kind.Rope && !anim.IsInTransition(0))
+                {
+                    foreach (var bone in new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
+                    {
+                        Vector3 d = anim.GetBoneTransform(bone).position - line.bottom; d.y = 0f;
+                        handSum += d.magnitude; handCount++;
+                    }
+                }
                 if (climb > 0.3f && move.State == cs.expectState && !anim.IsInTransition(0))
                 {
                     float clipRise = Mathf.Abs(playing.clip.averageSpeed.y) * anim.GetCurrentAnimatorStateInfo(0).speed * anim.GetCurrentAnimatorStateInfo(0).speedMultiplier;
@@ -107,9 +117,11 @@ internal class CommandScript : IRunCommand
             bool endOk = float.IsNaN(cs.endY) || (move.IsGrounded && Mathf.Abs(player.transform.position.y - cs.endY) < 0.3f);
             float pace = paceCount > 0 ? paceSum / paceCount : 0f;
             bool facingOk = worstFacing < 30f, paceOk = paceCount == 0 || (pace > 0.8f && pace < 1.25f);
-            bool ok = sawState && sawClip && endOk && facingOk && paceOk;
-            sb.AppendLine((ok ? "PASS " : "FAIL ") + cs.name + string.Format(" (grabbed {0}, {1} clip {2}, ended {3} at height {4:F2}, body up to {5:F0} deg off, clip rises at {6:F2}x her speed)",
-                sawState ? "yes" : "no", cs.expectClip, sawClip ? "played" : "not seen", move.State, player.transform.position.y, worstFacing, pace));
+            float hands = handCount > 0 ? handSum / handCount : 0f;
+            bool handsOk = handCount == 0 || hands < 0.12f;
+            bool ok = sawState && sawClip && endOk && facingOk && paceOk && handsOk;
+            sb.AppendLine((ok ? "PASS " : "FAIL ") + cs.name + string.Format(" (grabbed {0}, {1} clip {2}, ended {3} at height {4:F2}, body up to {5:F0} deg off, clip rises at {6:F2}x her speed{7})",
+                sawState ? "yes" : "no", cs.expectClip, sawClip ? "played" : "not seen", move.State, player.transform.position.y, worstFacing, pace, handCount > 0 ? string.Format(", hands {0:F2} m from the rope", hands) : ""));
             InputSystem.QueueStateEvent(pad, new GamepadState());
             phase = 0;
         };

@@ -47,6 +47,7 @@ namespace Hollowstring
         Vector2 localMove;
         float rollClipLength;
         float vaultClipLength;
+        float climbUpClipLength;
         ClimbController climb;
         float aimWalkReferenceSpeed;
         bool hasAimLayer;
@@ -70,6 +71,8 @@ namespace Hollowstring
         static readonly int OnRopeId = Animator.StringToHash("OnRope");
         static readonly int VaultingId = Animator.StringToHash("Vaulting");
         static readonly int VaultSpeedId = Animator.StringToHash("VaultSpeed");
+        static readonly int ClimbingUpId = Animator.StringToHash("ClimbingUp");
+        static readonly int ClimbUpSpeedId = Animator.StringToHash("ClimbUpSpeed");
         static readonly int RollSpeedId = Animator.StringToHash("RollSpeed");
         static readonly int LandingId = Animator.StringToHash("Landing");
         static readonly int MoveXId = Animator.StringToHash("MoveX");
@@ -116,6 +119,8 @@ namespace Hollowstring
             // The Vault state plays the vault clip, or the jump's leap in its place.
             var vaultClip = Clip("Vault") ?? Clip("Jump");
             vaultClipLength = vaultClip != null ? vaultClip.length : 0f;
+            var climbUpClip = Clip("ClimbUp") ?? Clip("Climb");
+            climbUpClipLength = climbUpClip != null ? climbUpClip.length : 0f;
             // Ladder and rope states fall back to the next clip down, as the controller does.
             ladderPace = RisePace(Clip("Ladder") ?? Clip("Climb"));
             ropePace = RisePace(Clip("Rope") ?? Clip("Ladder") ?? Clip("Climb"));
@@ -230,10 +235,13 @@ namespace Hollowstring
             SetBool(OnLadderId, move.State == MovementState.Ladder);
             SetBool(OnRopeId, move.State == MovementState.Rope);
 
-            // Vault: the whole clip over the vault's length. Mantles keep the climb-free running pose.
+            // Vault and climb-up (mantles, stepping off a ladder or rope): each clip over the move's length.
             bool vaulting = move.State == MovementState.Vaulting && climb != null && climb.IsVault;
             SetBool(VaultingId, vaulting);
             if (vaulting && vaultClipLength > 0f) SetFloat(VaultSpeedId, vaultClipLength / Mathf.Max(0.1f, climb.ScriptedMoveDuration));
+            bool climbingUp = move.State == MovementState.Vaulting && climb != null && !climb.IsVault;
+            SetBool(ClimbingUpId, climbingUp);
+            if (climbingUp && climbUpClipLength > 0f) SetFloat(ClimbUpSpeedId, climbUpClipLength / Mathf.Max(0.1f, climb.ScriptedMoveDuration));
 
             // Roll: play the whole dive clip over the roll's length.
             SetBool(RollingId, move.IsRolling);
