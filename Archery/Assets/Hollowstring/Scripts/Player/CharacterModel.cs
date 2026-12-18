@@ -33,6 +33,22 @@ namespace Hollowstring
             return model;
         }
 
+        /// <summary>
+        /// Tints every material on the model (multiplies its base colour), using per-renderer
+        /// material copies so other characters keep their own colours.
+        /// </summary>
+        public static void Tint(GameObject model, Color tint)
+        {
+            foreach (var renderer in model.GetComponentsInChildren<Renderer>(true))
+            {
+                foreach (var material in renderer.materials)
+                {
+                    if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", material.GetColor("_BaseColor") * tint);
+                    else if (material.HasProperty("_Color")) material.color *= tint;
+                }
+            }
+        }
+
         static void StripGameplay(GameObject root)
         {
             // Scripts first, in passes, because some require others (RequireComponent).

@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace Hollowstring
 {
     /// <summary>
-    /// Drives a character Animator from <see cref="PlayerMovement"/>. Matches the parameters of the
+    /// Drives a character Animator from <see cref="PlayerMovement"/> (the player) or a NavMeshAgent
+    /// (enemies). Matches the parameters of the
     /// Starter Assets controller (Speed, MotionSpeed, Grounded, Jump, FreeFall) and also sets
     /// Crouch, Aiming, Climbing and Hanging if the controller has them, ready for Mixamo clips later.
     /// Lives on the same GameObject as the Animator so it can receive the clips' animation events.
@@ -17,6 +19,9 @@ namespace Hollowstring
         public float freeFallDelay = 0.15f;
 
         PlayerMovement move;
+        NavMeshAgent agent;
+        EnemyBrain brain;
+        Health health;
         Animator animator;
         readonly HashSet<int> parameters = new HashSet<int>();
         float blendSpeed;
@@ -35,6 +40,21 @@ namespace Hollowstring
         public void Init(PlayerMovement movement)
         {
             move = movement;
+            health = movement.GetComponent<Health>();
+            CacheParameters();
+        }
+
+        /// <summary>For enemies: animate from the NavMeshAgent's velocity.</summary>
+        public void Init(NavMeshAgent navAgent, EnemyBrain enemyBrain, Health enemyHealth)
+        {
+            agent = navAgent;
+            brain = enemyBrain;
+            health = enemyHealth;
+            CacheParameters();
+        }
+
+        void CacheParameters()
+        {
             animator = GetComponent<Animator>();
             parameters.Clear();
             foreach (var p in animator.parameters) parameters.Add(p.nameHash);
@@ -42,8 +62,39 @@ namespace Hollowstring
 
         void Update()
         {
-            if (move == null || animator == null) return;
-            float dt = Time.deltaTime;
+            if (animator == null) return;
+
+            if (health != null && health.IsDead)
+            {
+                // Freeze the pose; the body topples as a whole.
+                animator.enabled = false;
+                enabled = false;
+                return;
+            }
+
+            if (move != null) UpdateFromPlayer(Time.deltaTime);
+            else if (brain != null) UpdateFromAgent(Time.deltaTime);
+        }
+
+        void UpdateFromAgent(float dt)
+        {
+            float speed = 0f;
+            if (agent != null && agent.enabled && agent.isOnNavMesh)
+                speed = new Vector3(agent.velocity.x, 0f, agent.velocity.z).magnitude;
+
+            blendSpeed = Mathf.Lerp(blendSpeed, speed, 1f - Mathf.Exp(-speedSmoothing * dt));
+            if (blendSpeed < 0.01f) blendSpeed = 0f;
+
+            SetFloat(SpeedId, blendSpeed);
+            SetFloat(MotionSpeedId, 1f);
+            SetBool(GroundedId, true);
+            SetBool(JumpId, false);
+            SetBool(FreeFallId, false);
+            SetBool(AimingId, brain.isArcher && brain.State == AwarenessState.Alerted);
+        }
+
+        void UpdateFromPlayer(float dt)
+        {
 
             bool climbing = move.IsClimbing;
             bool grounded = move.IsGrounded || climbing;

@@ -20,10 +20,15 @@ namespace Hollowstring
         static readonly Color GuardColor = new Color(0.62f, 0.2f, 0.17f);
         static readonly Color ArcherColor = new Color(0.32f, 0.36f, 0.58f);
         static readonly Color HelmetColor = new Color(0.55f, 0.56f, 0.6f);
+        static readonly Color GuardTint = new Color(1f, 0.38f, 0.32f);
+        static readonly Color ArcherTint = new Color(0.45f, 0.6f, 1f);
 
         [Tooltip("Animated character for the player. Leave empty to use the Starter Assets robot " +
                  "(PlayerArmature) automatically if it is imported, or the placeholder capsule if not.")]
         public GameObject characterPrefab;
+
+        [Tooltip("Animated character for the guards (tinted red, archers blue). Leave empty to reuse the player's character.")]
+        public GameObject enemyCharacterPrefab;
 
         void Awake()
         {
@@ -53,9 +58,10 @@ namespace Hollowstring
             var hud = game.AddComponent<HUD>();
             hud.Init(move, bow, health, visibility, climb, cam);
 
+            GameObject enemyModel = enemyCharacterPrefab != null ? enemyCharacterPrefab : model;
             ArrowType enemyArrow = arrowTypes.First();
             foreach (var spawn in level.enemies)
-                CreateEnemy(spawn, enemyArrow, move, visibility);
+                CreateEnemy(spawn, enemyArrow, enemyModel, move, visibility);
 
             Physics.SyncTransforms();
         }
@@ -165,7 +171,7 @@ namespace Hollowstring
 
         // ---------------------------------------------------------------- enemies
 
-        static void CreateEnemy(PrototypeLevelBuilder.EnemySpawn spawn, ArrowType arrowType, PlayerMovement player, StealthVisibility visibility)
+        static void CreateEnemy(PrototypeLevelBuilder.EnemySpawn spawn, ArrowType arrowType, GameObject modelPrefab, PlayerMovement player, StealthVisibility visibility)
         {
             Vector3 position = spawn.position;
             bool onNavMesh = NavMesh.SamplePosition(position, out NavMeshHit hit, 3f, NavMesh.AllAreas);
@@ -186,9 +192,21 @@ namespace Hollowstring
             var bodyHitbox = go.AddComponent<Hitbox>();
             bodyHitbox.owner = health;
 
-            Color tunic = spawn.archer ? ArcherColor : GuardColor;
-            Part(go.transform, PrimitiveType.Capsule, new Vector3(0f, 0.78f, 0f), new Vector3(0.7f, 0.78f, 0.7f), tunic);
+            // Animated robot if available, otherwise a body built from shapes.
+            var model = modelPrefab != null ? CharacterModel.Spawn(modelPrefab, go.transform) : null;
+            var animator = model != null ? model.GetComponentInChildren<Animator>() : null;
+            if (model != null && animator == null)
+            {
+                Object.Destroy(model);
+                model = null;
+            }
+            if (model != null) CharacterModel.Tint(model, spawn.archer ? ArcherTint : GuardTint);
 
+            Color tunic = spawn.archer ? ArcherColor : GuardColor;
+            if (model == null)
+                Part(go.transform, PrimitiveType.Capsule, new Vector3(0f, 0.78f, 0f), new Vector3(0.7f, 0.78f, 0.7f), tunic);
+
+            // The head hitbox stays either way (hidden on the robot, whose own head sits in the same place).
             var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             head.name = "Head";
             head.transform.SetParent(go.transform, false);
@@ -200,9 +218,18 @@ namespace Hollowstring
             headHitbox.isHead = true;
             headHitbox.damageMultiplier = 2f;
 
-            // Helmet and a visor so you can read which way they face.
-            Part(go.transform, PrimitiveType.Sphere, new Vector3(0f, 1.7f, -0.02f), new Vector3(0.42f, 0.3f, 0.42f), HelmetColor);
-            Part(go.transform, PrimitiveType.Cube, new Vector3(0f, 1.62f, 0.19f), new Vector3(0.26f, 0.07f, 0.06f), new Color(0.15f, 0.15f, 0.15f));
+            if (model != null)
+            {
+                head.GetComponent<Renderer>().enabled = false;
+            }
+            else
+            {
+                // Helmet and a visor so you can read which way they face.
+                Part(go.transform, PrimitiveType.Sphere, new Vector3(0f, 1.7f, -0.02f), new Vector3(0.42f, 0.3f, 0.42f), HelmetColor);
+                Part(go.transform, PrimitiveType.Cube, new Vector3(0f, 1.62f, 0.19f), new Vector3(0.26f, 0.07f, 0.06f), new Color(0.15f, 0.15f, 0.15f));
+            }
+
+            // Weapons make the role readable at a glance: bow for archers, sword for guards.
             if (spawn.archer)
                 Part(go.transform, PrimitiveType.Cube, new Vector3(-0.42f, 1.1f, 0.1f), new Vector3(0.04f, 1.1f, 0.06f), BowColor);
             else
@@ -235,6 +262,9 @@ namespace Hollowstring
                 points.Add(NavMesh.SamplePosition(p, out NavMeshHit wp, 3f, NavMesh.AllAreas) ? wp.position : p);
             brain.waypoints = points.ToArray();
             brain.Init(player, visibility);
+
+            if (animator != null)
+                animator.gameObject.AddComponent<CharacterAnimator>().Init(go.GetComponent<NavMeshAgent>(), brain, health);
 
             GameLayers.SetLayerRecursively(go, GameLayers.Enemy);
         }
