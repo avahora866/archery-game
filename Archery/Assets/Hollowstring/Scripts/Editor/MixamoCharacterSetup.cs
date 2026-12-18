@@ -119,7 +119,7 @@ namespace Hollowstring.EditorTools
         // the import settings below change, or clips already in the folder keep the old settings
         // (as happened when root motion stopped being baked: walk, run and sneak kept walking ahead
         // of the character and snapping back every step).
-        public override uint GetVersion() => 12;
+        public override uint GetVersion() => 13;
 
         void OnPreprocessModel()
         {
@@ -169,10 +169,10 @@ namespace Hollowstring.EditorTools
                 // it isn't baked in (it would climb above the hands and snap back down each loop).
                 // The vault's hop over the box is left out too: the vault move itself carries her up and over.
                 clip.lockRootHeightY = !Climbing.Contains(slot) && slot != Slot.Vault;
-                // Ladder and rope clips are recorded part-way up (feet on a rung, or off the floor on the
-                // rope); kept at that height she would hang about a metre above where she really is. They
-                // are lined up by her feet instead.
-                bool byFeet = slot == Slot.Ladder || slot == Slot.Rope;
+                // Ladder, rope and climb-up clips are recorded part-way up (feet on a rung, off the floor on
+                // the rope, or trimmed to start on the wall); kept at that height she would hang up to a
+                // metre above where she really is. They are lined up by her feet instead.
+                bool byFeet = slot == Slot.Ladder || slot == Slot.Rope || slot == Slot.ClimbUp;
                 clip.keepOriginalPositionY = !byFeet;
                 clip.heightFromFeet = byFeet;
                 clip.lockRootPositionXZ = false;

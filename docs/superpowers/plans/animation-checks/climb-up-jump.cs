@@ -1,5 +1,6 @@
 // Climbing up onto boxes: jump at a crate too tall to vault (Step Crate 1, Keep Crate Low) and she
-// climbs onto it with the ClimbUp animation, ending stood on top. Pulling up off the top of the
+// climbs onto it with the ClimbUp animation, ending stood on top, without floating (her hips no
+// higher above her than about standing height). Pulling up off the top of the
 // scaffold ladder plays ClimbUp too. A standing jump peaks at about 1.5 m. Play mode; ~15 s.
 using UnityEngine;
 using UnityEditor;
@@ -34,7 +35,7 @@ internal class CommandScript : IRunCommand
             new Case { name = "scaffold ladder: pull up off the top", start = new Vector3(-38f, 0.05f, -68f), yaw = 90f, face = new Vector3(-36.55f, 0f, -68f), jumpWhenWithin = -1f, topY = 4f, duration = 6f },
         };
 
-        int index = -1, phase = 0; double t0 = 0; bool jumped = false, climbUp = false;
+        int index = -1, phase = 0; double t0 = 0; bool jumped = false, climbUp = false; float hipSum = 0f; int hipCount = 0;
         float peak = 0f, baseY = 0f;
         EditorApplication.CallbackFunction tick = null;
         tick = () =>
@@ -54,7 +55,7 @@ internal class CommandScript : IRunCommand
                 move.SetState(MovementState.Grounded); move.SetPosition(c.start);
                 player.transform.rotation = Quaternion.Euler(0f, c.yaw, 0f);
                 typeof(ThirdPersonCamera).GetProperty("Yaw").SetValue(cam, c.yaw);
-                jumped = climbUp = false; phase = 1; t0 = EditorApplication.timeSinceStartup; return;
+                jumped = climbUp = false; hipSum = 0f; hipCount = 0; phase = 1; t0 = EditorApplication.timeSinceStartup; return;
             }
             if (phase == 1) { if (el < 0.4) return; phase = 2; t0 = EditorApplication.timeSinceStartup; return; }
             if (phase == 2)
@@ -68,9 +69,15 @@ internal class CommandScript : IRunCommand
                 if (done) s = new GamepadState();
                 InputSystem.QueueStateEvent(pad, s);
                 if (anim.GetCurrentAnimatorStateInfo(0).IsName("ClimbUp") || anim.GetNextAnimatorStateInfo(0).IsName("ClimbUp")) climbUp = true;
+                if (anim.GetCurrentAnimatorStateInfo(0).IsName("ClimbUp") && !anim.IsInTransition(0))
+                {
+                    hipSum += anim.GetBoneTransform(HumanBodyBones.Hips).position.y - player.transform.position.y; hipCount++;
+                }
                 if (el < cs.duration && !(done && el > 1.2)) return;
                 bool onTop = move.IsGrounded && Mathf.Abs(player.transform.position.y - cs.topY) < 0.3f;
-                sb.AppendLine((climbUp && onTop ? "PASS " : "FAIL ") + cs.name + string.Format(" (ClimbUp animation {0}, ended {1} at height {2:F2})", climbUp ? "played" : "never played", move.State, player.transform.position.y));
+                float hips = hipCount > 0 ? hipSum / hipCount : 0f;
+                bool notFloating = hipCount > 0 && hips < 1.15f;   // standing hips are about 0.98 m
+                sb.AppendLine((climbUp && onTop && notFloating ? "PASS " : "FAIL ") + cs.name + string.Format(" (ClimbUp animation {0}, ended {1} at height {2:F2}, hips {3:F2} m above her while climbing up)", climbUp ? "played" : "never played", move.State, player.transform.position.y, hips));
                 phase = 0; return;
             }
             if (phase == 10)
