@@ -50,7 +50,11 @@ namespace Hollowstring
         Vector3 smoothedPivot;
         float currentDistance = -1f;
 
-        public Ray AimRay => Cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+        /// <summary>The crosshair ray. Built from the unshaken view, so camera shake never moves a shot.</summary>
+        public Ray AimRay => new Ray(aimOrigin, aimRotation * Vector3.forward);
+
+        Vector3 aimOrigin;
+        Quaternion aimRotation = Quaternion.identity;
 
         public void Init(PlayerMovement player, PlayerInputHandler playerInput)
         {
@@ -72,8 +76,11 @@ namespace Hollowstring
         float shake;
         const float ShakeFadeTime = 0.25f;
 
-        /// <summary>The point under the crosshair, ignoring the player.</summary>
-        public Vector3 GetAimPoint(float maxDistance, int mask, out bool hitSomething)
+        /// <summary>
+        /// The point under the crosshair, ignoring the player: whatever the crosshair ray hits within
+        /// maxDistance, or, when it hits nothing, the point fallbackDistance along it.
+        /// </summary>
+        public Vector3 GetAimPoint(float maxDistance, float fallbackDistance, int mask, out bool hitSomething)
         {
             Ray ray = AimRay;
             // Start the ray at the player's depth so things between the camera and the player are ignored.
@@ -87,7 +94,7 @@ namespace Hollowstring
                 return hit.point;
             }
             hitSomething = false;
-            return origin + ray.direction * maxDistance;
+            return origin + ray.direction * fallbackDistance;
         }
 
         void LateUpdate()
@@ -138,8 +145,8 @@ namespace Hollowstring
                 currentDistance = Mathf.Lerp(currentDistance, allowed, 1f - Mathf.Exp(-collisionRecoverSpeed * Time.deltaTime));
             Vector3 final = shoulder + back * currentDistance;
 
-            // Shake only tilts the view for a moment; Yaw and Pitch are left alone, so the aim comes
-            // back exactly where it was. Unscaled time, so it still plays out during a hit-stop.
+            // Shake only tilts what you see. AimRay uses the unshaken rotation, so a shot loosed
+            // mid-shake still flies where the crosshair was. Unscaled time, so it plays out during a hit-stop.
             Quaternion viewRotation = rotation;
             if (shake > 0f)
             {
@@ -148,6 +155,8 @@ namespace Hollowstring
                 shake = Mathf.Max(0f, shake - Time.unscaledDeltaTime / ShakeFadeTime);
             }
             transform.SetPositionAndRotation(final, viewRotation);
+            aimOrigin = final;
+            aimRotation = rotation;
             Cam.fieldOfView = Mathf.Lerp(exploreFov, aimFov - fullDrawZoom * DrawCharge, blend);
         }
 

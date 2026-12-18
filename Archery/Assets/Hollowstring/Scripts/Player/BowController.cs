@@ -54,6 +54,8 @@ namespace Hollowstring
         [Tooltip("When the crosshair is on open sky, arrows aim at a point this far along it. Arrows leave the bow, not " +
                  "the camera, so this is where they cross the crosshair line; a sensible distance keeps holding over a target predictable.")]
         public float aimFallbackDistance = 40f;
+        /// <summary>How far the crosshair ray looks for something to aim at.</summary>
+        const float AimRange = 500f;
 
         [Header("Visuals (assigned by the bootstrap)")]
         public Transform bowPivot;
@@ -191,7 +193,7 @@ namespace Hollowstring
             if (move.State == MovementState.Airborne) CurrentSpread += airborneSpread;
             if (Time.time - health.LastDamageTime < hurtSpreadDuration) CurrentSpread += hurtSpread;
 
-            Vector3 aimPoint = cam.GetAimPoint(aimFallbackDistance, GameLayers.PlayerArrowMask, out bool hit);
+            Vector3 aimPoint = cam.GetAimPoint(AimRange, aimFallbackDistance, GameLayers.PlayerArrowMask, out bool hit);
             AimHitSomething = hit;
             AimDistance = Vector3.Distance(cam.transform.position, aimPoint);
 

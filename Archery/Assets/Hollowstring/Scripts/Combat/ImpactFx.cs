@@ -96,13 +96,34 @@ namespace Hollowstring
             ps.Play();
         }
 
-        static Material GetMaterial()
+        static Material GetMaterial() => FxMaterial;
+
+        /// <summary>
+        /// The alpha-blended unlit material shared by impact bursts and arrow trails. Vertex colour
+        /// tints it, and vertex alpha fades it (a new URP particle material is opaque until set up).
+        /// </summary>
+        public static Material FxMaterial
         {
-            if (particleMaterial != null) return particleMaterial;
-            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            if (shader == null) shader = Shader.Find("Sprites/Default");
-            particleMaterial = new Material(shader);
-            return particleMaterial;
+            get
+            {
+                if (particleMaterial != null) return particleMaterial;
+                var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                if (shader == null) shader = Shader.Find("Sprites/Default");
+                var m = new Material(shader) { name = "FX (transparent)" };
+                if (m.HasProperty("_Surface"))
+                {
+                    m.SetFloat("_Surface", 1f);
+                    m.SetFloat("_Blend", 0f);
+                    m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                    m.SetFloat("_ZWrite", 0f);
+                    m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    m.SetOverrideTag("RenderType", "Transparent");
+                }
+                m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                particleMaterial = m;
+                return m;
+            }
         }
     }
 }

@@ -22,7 +22,6 @@ namespace Hollowstring
         /// <summary>Raised when a player's arrow damages something (not for damage over time).</summary>
         public static event System.Action<PlayerHitInfo> PlayerHit;
 
-        static Material trailMaterial;
 
         public const float Length = 0.8f;
         const float StuckLifetime = 120f;
@@ -37,7 +36,6 @@ namespace Hollowstring
         {
             Stuck.Clear();
             PlayerHit = null;
-            trailMaterial = null;
         }
 
         public ArrowType Type { get; private set; }
@@ -105,13 +103,7 @@ namespace Hollowstring
             trail.colorGradient = gradient;
             trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             trail.receiveShadows = false;
-            if (trailMaterial == null)
-            {
-                var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-                if (shader == null) shader = Shader.Find("Sprites/Default");
-                trailMaterial = new Material(shader);
-            }
-            trail.sharedMaterial = trailMaterial;
+            trail.sharedMaterial = ImpactFx.FxMaterial;
         }
 
         /// <summary>Builds the arrow mesh out of primitives. Also used for the nocked arrow on the bow.</summary>
