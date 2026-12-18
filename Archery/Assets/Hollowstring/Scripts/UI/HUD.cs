@@ -18,6 +18,10 @@ namespace Hollowstring
 
         Texture2D white;
         GUIStyle label, centerLabel, bigLabel, smallLabel, iconLabel, panelStyle;
+        // Cached: creating GUIStyles inside OnGUI allocates every frame and causes GC hitches.
+        GUIStyle smallCenterLabel, ammoLabel, rightLabel, smallRightLabel;
+
+        static bool Pad => GameManager.Instance != null && GameManager.Instance.Input != null && GameManager.Instance.Input.UsingGamepad;
 
         public void Init(PlayerMovement movement, BowController playerBow, Health playerHealth, StealthVisibility playerVisibility, ClimbController climbController, ThirdPersonCamera playerCamera)
         {
@@ -45,6 +49,10 @@ namespace Hollowstring
             bigLabel = new GUIStyle(centerLabel) { fontSize = 24, fontStyle = FontStyle.Bold };
             iconLabel = new GUIStyle(centerLabel) { fontSize = 26, fontStyle = FontStyle.Bold };
             panelStyle = new GUIStyle(GUI.skin.box) { fontSize = 13, alignment = TextAnchor.UpperLeft, normal = { textColor = Color.white }, padding = new RectOffset(10, 10, 8, 8) };
+            smallCenterLabel = new GUIStyle(smallLabel) { alignment = TextAnchor.MiddleCenter };
+            ammoLabel = new GUIStyle(label) { fontSize = 20, alignment = TextAnchor.MiddleRight };
+            rightLabel = new GUIStyle(label) { alignment = TextAnchor.MiddleRight };
+            smallRightLabel = new GUIStyle(smallLabel) { alignment = TextAnchor.MiddleRight };
         }
 
         void OnGUI()
@@ -99,7 +107,7 @@ namespace Hollowstring
                 }
 
                 if (enemy.GetComponent<PoisonEffect>() != null)
-                    Shadowed(new Rect(p.x - 30f, p.y + 6f, 60f, 18f), "poisoned", new GUIStyle(smallLabel) { alignment = TextAnchor.MiddleCenter }, new Color(0.5f, 1f, 0.4f));
+                    Shadowed(new Rect(p.x - 30f, p.y + 6f, 60f, 18f), "poisoned", smallCenterLabel, new Color(0.5f, 1f, 0.4f));
             }
         }
 
@@ -193,13 +201,13 @@ namespace Hollowstring
             float w = 240f;
             float x = Screen.width - w - 20f, y = Screen.height - 95f;
             ArrowType type = bow.CurrentType;
-            Shadowed(new Rect(x, y, w, 24f), $"{type.displayName}  x{bow.GetAmmo(type)}", new GUIStyle(label) { fontSize = 20, alignment = TextAnchor.MiddleRight }, type.color);
-            Shadowed(new Rect(x, y + 26f, w, 20f), $"Nock: {bow.ArrowCount} arrow{(bow.ArrowCount > 1 ? "s" : "")}", new GUIStyle(label) { alignment = TextAnchor.MiddleRight }, Color.white);
+            Shadowed(new Rect(x, y, w, 24f), $"{type.displayName}  x{bow.GetAmmo(type)}", ammoLabel, type.color);
+            Shadowed(new Rect(x, y + 26f, w, 20f), $"Nock: {bow.ArrowCount} arrow{(bow.ArrowCount > 1 ? "s" : "")}", rightLabel, Color.white);
 
             string others = "";
             foreach (var t in bow.ArrowTypes)
                 if (t != type) others += $"{t.displayName} x{bow.GetAmmo(t)}   ";
-            Shadowed(new Rect(x - 100f, y + 48f, w + 100f, 18f), others + "(Q/E)", new GUIStyle(smallLabel) { alignment = TextAnchor.MiddleRight }, new Color(1f, 1f, 1f, 0.6f));
+            Shadowed(new Rect(x - 100f, y + 48f, w + 100f, 18f), others + (Pad ? "(LB/RB)" : "(Q/E)"), smallRightLabel, new Color(1f, 1f, 1f, 0.6f));
         }
 
         void DrawMessages()
@@ -214,10 +222,10 @@ namespace Hollowstring
             if (GameManager.PlayerIsDead)
             {
                 float left = Mathf.Max(0f, gm.restartDelayAfterDeath - (Time.time - gm.DeathTime));
-                Shadowed(new Rect(0f, Screen.height * 0.25f + 40f, Screen.width, 30f), $"Restarting in {left:0}... (R to restart now)", centerLabel, Color.white);
+                Shadowed(new Rect(0f, Screen.height * 0.25f + 40f, Screen.width, 30f), $"Restarting in {left:0}... ({(Pad ? "Back/View" : "R")} to restart now)", centerLabel, Color.white);
             }
 
-            if (!PlayerInputHandler.CursorLockedStatic)
+            if (!PlayerInputHandler.CursorLockedStatic && !Pad)
                 Shadowed(new Rect(0f, Screen.height * 0.5f + 60f, Screen.width, 30f), "Click to resume (Esc frees the mouse)", centerLabel, new Color(1f, 1f, 1f, 0.8f));
         }
 
@@ -228,7 +236,25 @@ namespace Hollowstring
 
             if (!gm.ShowHelp)
             {
-                Shadowed(new Rect(20f, 14f, 200f, 20f), "F1  controls", smallLabel, new Color(1f, 1f, 1f, 0.6f));
+                Shadowed(new Rect(20f, 14f, 240f, 20f), Pad ? "Start / Menu  controls" : "F1  controls", smallLabel, new Color(1f, 1f, 1f, 0.6f));
+                return;
+            }
+
+            if (Pad)
+            {
+                const string padText =
+                    "MOVE  Left stick   ·   Look  Right stick   ·   Sprint  click Left stick\n" +
+                    "Crouch  B / Circle   ·   Jump / climb / mantle  A / Cross\n" +
+                    "While climbing: Left stick move · A jump off · B let go\n" +
+                    "Hanging on a ledge: stick left/right shimmy · up or A pull up · down drop\n" +
+                    "\n" +
+                    "Aim + draw  hold LT / L2   ·   Release  RT / R2\n" +
+                    "Arrows to nock (1/2/3)  D-pad up / down\n" +
+                    "Arrow type  LB / RB or D-pad left / right\n" +
+                    "Walk over stuck arrows to pick them up\n" +
+                    "\n" +
+                    "Back / View restart  ·  Start / Menu help  ·  keyboard F2 stamina, F3 debug";
+                GUI.Box(new Rect(20f, 40f, 520f, 210f), padText, panelStyle);
                 return;
             }
 
