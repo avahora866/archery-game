@@ -28,3 +28,10 @@ Archery/[Rr]ecordings/
 *.aab
 *.unitypackage
 crashlytics-build.properties
+# Mixamo downloads and the files generated from them stay local (Mixamo's terms
+# don't allow redistributing raw assets). Remove these lines to commit them.
+Archery/Assets/Hollowstring/Characters/Mixamo/*
+!Archery/Assets/Hollowstring/Characters/Mixamo/README.md
+!Archery/Assets/Hollowstring/Characters/Mixamo/README.md.meta
+Archery/Assets/Hollowstring/Resources/MixamoCharacter.prefab
+Archery/Assets/Hollowstring/Resources/MixamoCharacter.prefab.meta
