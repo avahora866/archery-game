@@ -56,6 +56,17 @@ namespace Hollowstring.EditorTools
             return new string(name.Where(char.IsLetterOrDigit).ToArray());
         }
 
+        /// <summary>
+        /// Clips that are a move into a pose rather than the pose itself, and how far through
+        /// (0 to 1) the pose is reached. Only the part from there on is imported and looped.
+        /// Mixamo's "Crouching" sinks from standing to a crouch over its first 60%, so looping
+        /// the whole clip made the character stand up and crouch again every 4 seconds.
+        /// </summary>
+        static readonly Dictionary<string, float> HoldFrom = new Dictionary<string, float>
+        {
+            { "crouching", 0.65f },
+        };
+
         static readonly HashSet<Slot> Looping = new HashSet<Slot>
         {
             Slot.Idle, Slot.Walk, Slot.Run, Slot.CrouchIdle, Slot.CrouchWalk, Slot.Fall, Slot.Climb, Slot.Hang, Slot.Aim
@@ -76,7 +87,7 @@ namespace Hollowstring.EditorTools
         // the import settings below change, or clips already in the folder keep the old settings
         // (as happened when root motion stopped being baked: walk, run and sneak kept walking ahead
         // of the character and snapping back every step).
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         void OnPreprocessModel()
         {
@@ -97,8 +108,14 @@ namespace Hollowstring.EditorTools
             var clips = importer.defaultClipAnimations;
             if (clips == null || clips.Length == 0) return;
 
+            HoldFrom.TryGetValue(KeyOf(assetPath), out float holdFrom);
             foreach (var clip in clips)
             {
+                if (holdFrom > 0f)
+                {
+                    clip.firstFrame = Mathf.Round(Mathf.Lerp(clip.firstFrame, clip.lastFrame, holdFrom));
+                    clip.loopPose = true;
+                }
                 clip.name = slot.ToString();
                 clip.loopTime = Looping.Contains(slot);
                 // Keep every clip in place: the CharacterController moves the character, not the animation.
