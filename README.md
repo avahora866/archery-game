@@ -57,7 +57,7 @@ Walk over a stuck standard arrow to pick it back up.
 - **Keep:** the relic (the objective) is on the roof. To get up, climb the vines on the north face or mantle the crate steps on the east side.
 - **Guards:** three patrol (one in the courtyard, one outside the south wall, one around the keep), plus the tower archer.
 - **Tall grass:** crouch in it to become very hard to see.
-- **Ladders and ropes:** walk into one (or jump into a rope) to grab it; push forward to climb and you step off at the top. There's a practice scaffold with both just west of the range's 40 m line, a ladder up the keep's south wall, and a rope up the north-west tower. Crouch lets go; jump leaps off.
+- **Ladders and ropes:** walk into one (or jump into a rope) to grab it; push forward to climb and you step off at the top. There's a practice scaffold with both a few metres east of where you spawn, a ladder up the keep's south wall, and a rope up the north-west tower. Crouch lets go; jump leaps off.
 
 Colour key: brown = climbable, green = vines (also climbable), grey = stone. You can't climb stone, but you can still grab its ledges and pull yourself up.
 
