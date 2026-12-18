@@ -167,6 +167,10 @@ namespace Hollowstring.EditorTools
                       (missing.Count > 0 ? $" Missing (optional unless Idle/Walk/Run): {string.Join(", ", missing)}." : ""));
         }
 
+        public const string RunReferenceParameter = "RunReferenceSpeed";
+        const float WalkThreshold = 1.6f;
+        const float RunThreshold = 3.6f;
+
         static AnimatorController BuildController(Dictionary<Slot, AnimationClip> clips)
         {
             string path = GeneratedFolder + "/MixamoCharacter.controller";
@@ -182,10 +186,15 @@ namespace Hollowstring.EditorTools
             controller.AddParameter("Aiming", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Climbing", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Hanging", AnimatorControllerParameterType.Bool);
+            // Read by CharacterAnimator: above this speed the run clip is played faster instead of sliding.
+            controller.AddParameter(RunReferenceParameter, AnimatorControllerParameterType.Float);
+            // Playback rate of the climb and hang clips, so they pause when the player holds still.
+            controller.AddParameter("ClimbSpeed", AnimatorControllerParameterType.Float);
             var parameters = controller.parameters;
             foreach (var p in parameters)
             {
                 if (p.name == "MotionSpeed") p.defaultFloat = 1f;
+                if (p.name == RunReferenceParameter) p.defaultFloat = RunThreshold;
                 if (p.name == "Grounded") p.defaultBool = true;
             }
             controller.parameters = parameters;
@@ -199,14 +208,18 @@ namespace Hollowstring.EditorTools
 
             var sm = controller.layers[0].stateMachine;
 
-            // Locomotion: idle → walk → run by speed (m/s).
+            // Locomotion: idle → walk → run by speed (m/s). The thresholds are roughly the speeds
+            // Mixamo's walk and run clips actually cover, so the feet don't slide; faster than the
+            // run threshold (sprinting) the clip is sped up through MotionSpeed.
             var locomotion = controller.CreateBlendTreeInController("Locomotion", out BlendTree tree, 0);
             tree.blendType = BlendTreeType.Simple1D;
             tree.blendParameter = "Speed";
             tree.useAutomaticThresholds = false;
             AddChild(tree, Get(Slot.Idle, Slot.Walk, Slot.Run), 0f);
-            AddChild(tree, Get(Slot.Walk, Slot.Run, Slot.Idle), 1.5f);
-            AddChild(tree, Get(Slot.Run, Slot.Walk, Slot.Idle), 5.5f);
+            AddChild(tree, Get(Slot.Walk, Slot.Run, Slot.Idle), WalkThreshold);
+            AddChild(tree, Get(Slot.Run, Slot.Walk, Slot.Idle), RunThreshold);
+            locomotion.speedParameter = "MotionSpeed";
+            locomotion.speedParameterActive = true;
             sm.defaultState = locomotion;
 
             AnimatorState crouch = null;
@@ -224,6 +237,9 @@ namespace Hollowstring.EditorTools
             AnimatorState fall = AddClipState(sm, "Fall", Get(Slot.Fall, Slot.Jump));
             AnimatorState climb = AddClipState(sm, "Climb", Get(Slot.Climb));
             AnimatorState hang = AddClipState(sm, "Hang", Get(Slot.Hang, Slot.Climb));
+            if (climb != null) { climb.speedParameter = "ClimbSpeed"; climb.speedParameterActive = true; }
+            // A dedicated hang clip is an idle loop and plays normally; the climb clip stood in for it pauses.
+            if (hang != null && !clips.ContainsKey(Slot.Hang)) { hang.speedParameter = "ClimbSpeed"; hang.speedParameterActive = true; }
 
             // Any State transitions with mutually exclusive conditions, in priority order.
             const AnimatorConditionMode T = AnimatorConditionMode.If, F = AnimatorConditionMode.IfNot;

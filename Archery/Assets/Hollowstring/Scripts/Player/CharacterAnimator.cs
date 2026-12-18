@@ -25,6 +25,7 @@ namespace Hollowstring
         Animator animator;
         readonly HashSet<int> parameters = new HashSet<int>();
         float blendSpeed;
+        float climbRate;
         float airTime;
 
         static readonly int SpeedId = Animator.StringToHash("Speed");
@@ -36,6 +37,16 @@ namespace Hollowstring
         static readonly int AimingId = Animator.StringToHash("Aiming");
         static readonly int ClimbingId = Animator.StringToHash("Climbing");
         static readonly int HangingId = Animator.StringToHash("Hanging");
+        static readonly int ClimbSpeedId = Animator.StringToHash("ClimbSpeed");
+        static readonly int RunReferenceId = Animator.StringToHash("RunReferenceSpeed");
+
+        /// <summary>
+        /// Speed the run clip is authored for. Above it, MotionSpeed plays the clip faster so the
+        /// feet keep up. 0 leaves MotionSpeed at 1 (the Starter Assets controller has its own idea
+        /// of MotionSpeed).
+        /// </summary>
+        float runReferenceSpeed;
+        const float MaxMotionSpeed = 1.8f;
 
         public void Init(PlayerMovement movement)
         {
@@ -58,7 +69,11 @@ namespace Hollowstring
             animator = GetComponent<Animator>();
             parameters.Clear();
             foreach (var p in animator.parameters) parameters.Add(p.nameHash);
+            runReferenceSpeed = parameters.Contains(RunReferenceId) ? animator.GetFloat(RunReferenceId) : 0f;
         }
+
+        float MotionSpeedFor(float speed) =>
+            runReferenceSpeed > 0f ? Mathf.Clamp(speed / runReferenceSpeed, 1f, MaxMotionSpeed) : 1f;
 
         void Update()
         {
@@ -86,7 +101,7 @@ namespace Hollowstring
             if (blendSpeed < 0.01f) blendSpeed = 0f;
 
             SetFloat(SpeedId, blendSpeed);
-            SetFloat(MotionSpeedId, 1f);
+            SetFloat(MotionSpeedId, MotionSpeedFor(blendSpeed));
             SetBool(GroundedId, true);
             SetBool(JumpId, false);
             SetBool(FreeFallId, false);
@@ -95,18 +110,19 @@ namespace Hollowstring
 
         void UpdateFromPlayer(float dt)
         {
-
             bool climbing = move.IsClimbing;
             bool grounded = move.IsGrounded || climbing;
             bool airborne = move.State == MovementState.Airborne;
             airTime = airborne ? airTime + dt : 0f;
 
-            float targetSpeed = climbing || GameManager.PlayerIsDead ? 0f : move.HorizontalSpeed;
+            // Vaults keep their running pose rather than snapping to idle mid-leap.
+            bool onWall = move.State == MovementState.Climbing || move.State == MovementState.Hanging;
+            float targetSpeed = onWall || GameManager.PlayerIsDead ? 0f : move.HorizontalSpeed;
             blendSpeed = Mathf.Lerp(blendSpeed, targetSpeed, 1f - Mathf.Exp(-speedSmoothing * dt));
             if (blendSpeed < 0.01f) blendSpeed = 0f;
 
             SetFloat(SpeedId, blendSpeed);
-            SetFloat(MotionSpeedId, 1f);
+            SetFloat(MotionSpeedId, MotionSpeedFor(blendSpeed));
             SetBool(GroundedId, grounded);
             SetBool(JumpId, airborne && move.Velocity.y > 0.5f);
             SetBool(FreeFallId, airborne && airTime > freeFallDelay && move.Velocity.y <= 0.5f);
@@ -114,6 +130,10 @@ namespace Hollowstring
             SetBool(AimingId, move.AimMode);
             SetBool(ClimbingId, move.State == MovementState.Climbing);
             SetBool(HangingId, move.State == MovementState.Hanging);
+            // Climb clip plays while moving on the wall and holds its pose while still.
+            float wallSpeed = onWall ? move.Velocity.magnitude : 0f;
+            climbRate = Mathf.Lerp(climbRate, Mathf.Clamp(wallSpeed / 1.8f, 0f, 1.4f), 1f - Mathf.Exp(-12f * dt));
+            SetFloat(ClimbSpeedId, climbRate);
         }
 
         void SetFloat(int id, float value)
