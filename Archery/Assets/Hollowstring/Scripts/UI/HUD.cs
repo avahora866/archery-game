@@ -291,7 +291,7 @@ namespace Hollowstring
                     "Climbing a wall, ladder or rope: Left stick move · A jump off · B let go\n" +
                     "Hanging on a ledge: stick left/right shimmy · up or A pull up · down drop\n" +
                     "\n" +
-                    "Aim + draw  hold LT / L2   ·   Release  RT / R2\n" +
+                    "Aim + draw  hold LT / L2   ·   Shoot  let go of LT / L2\n" +
                     "Arrows to nock (1/2/3)  D-pad up / down\n" +
                     "Arrow type  LB / RB or D-pad left / right\n" +
                     "Walk over stuck arrows to pick them up\n" +
@@ -307,7 +307,7 @@ namespace Hollowstring
                 "Climbing a wall, ladder or rope: WASD move · Space jump off · Ctrl let go\n" +
                 "Hanging on a ledge: A/D shimmy · W or Space pull up · S drop\n" +
                 "\n" +
-                "Aim + draw  hold Right mouse   ·   Release  Left mouse\n" +
+                "Aim + draw  hold Right mouse   ·   Shoot  let go of Right mouse\n" +
                 "Arrows to nock (1/2/3)  Mouse wheel while aiming\n" +
                 "Arrow type  Q / E   ·   Walk over stuck arrows to pick them up\n" +
                 "\n" +

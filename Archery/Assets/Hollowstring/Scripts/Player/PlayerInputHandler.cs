@@ -28,6 +28,8 @@ namespace Hollowstring
         public bool RollPressed { get; private set; }
         public bool AimHeld { get; private set; }
         public bool FirePressed { get; private set; }
+        /// <summary>Aim (right mouse / LT) was let go this frame: that looses the drawn arrow.</summary>
+        public bool AimReleased { get; private set; }
         /// <summary>+1 / -1 on the frame the wheel scrolls, else 0.</summary>
         public int ArrowCountStep { get; private set; }
         /// <summary>+1 for E, -1 for Q, else 0.</summary>
@@ -163,6 +165,7 @@ namespace Hollowstring
             RollPressed = roll.WasPressedThisFrame();
             AimHeld = (active && aim.IsPressed()) || padAim.IsPressed();
             FirePressed = (active && !swallowClick && fire.WasPressedThisFrame()) || padFire.WasPressedThisFrame();
+            AimReleased = (active && aim.WasReleasedThisFrame()) || padAim.WasReleasedThisFrame();
 
             float scroll = arrowCount.ReadValue<float>();
             ArrowCountStep = scroll > 0.01f ? 1 : scroll < -0.01f ? -1 : 0;

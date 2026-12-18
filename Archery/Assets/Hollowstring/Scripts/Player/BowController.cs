@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Hollowstring
 {
     /// <summary>
-    /// Draw, charge and release. Hold right mouse to aim and draw; left mouse releases. A longer draw
+    /// Draw, charge and release. Hold right mouse to aim and draw; letting go of it (or left mouse) releases. A longer draw
     /// means more speed and damage up to full draw; holding at full draw for long causes sway.
     /// Supports 1/2/3-arrow multishot with spread cones, and cycling arrow types.
     /// </summary>
@@ -154,6 +154,13 @@ namespace Hollowstring
             PickUpArrows();
 
             bool aim = input.AimHeld && move.CanAim;
+            // Letting go of aim looses the drawn arrow (a tap below the minimum charge just lowers the
+            // bow). Aim from where the camera points now, before it leaves aim mode.
+            if (!aim && IsAiming && input.AimReleased && IsDrawing && Charge >= minChargeToFire)
+            {
+                Vector3 releasePoint = cam.GetAimPoint(AimRange, aimFallbackDistance, GameLayers.PlayerArrowMask, out _);
+                Fire(multishot[countIndex], releasePoint);
+            }
             SetAim(aim);
             if (!aim)
             {

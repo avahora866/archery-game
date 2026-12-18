@@ -35,7 +35,7 @@ An editor script imports the files as a Humanoid rig with in-place, looping clip
 | Crouch (toggle) | Ctrl or C | B / Circle |
 | Jump / climb / mantle | Space (jump at a **brown** surface to climb it) | A / Cross |
 | Aim and draw | Hold right mouse | Hold LT / L2 |
-| Release arrow | Left mouse while aiming | RT / R2 while aiming |
+| Release arrow | Let go of right mouse (or left mouse while aiming) | Let go of LT / L2 (or RT / R2 while aiming) |
 | Arrows to nock (1 / 2 / 3) | Mouse wheel while aiming | D-pad up / down |
 | Cycle arrow type | Q / E | LB / RB, or D-pad left / right |
 | While climbing | WASD moves, Space jumps off, Ctrl lets go | Left stick moves, A jumps off, B lets go |

@@ -124,7 +124,7 @@ namespace Hollowstring.EditorTools
         // the import settings below change, or clips already in the folder keep the old settings
         // (as happened when root motion stopped being baked: walk, run and sneak kept walking ahead
         // of the character and snapping back every step).
-        public override uint GetVersion() => 14;
+        public override uint GetVersion() => 15;
 
         void OnPreprocessModel()
         {
@@ -499,8 +499,9 @@ namespace Hollowstring.EditorTools
 
                     if (clips.TryGetValue(Slot.Recoil, out var recoilClip))
                     {
-                        // A shot: the string hand follows through, then she draws the next arrow. Only the
-                        // first half of the clip plays (the rest lowers the bow), about the bow's re-nock time.
+                        // A shot: the string hand follows through. Only the first half of the clip plays
+                        // (the rest lowers the bow), about the bow's re-nock time; then she draws the next
+                        // arrow if still aiming, or lowers the bow if the shot was made by letting go.
                         var recoil = usm.AddState("Recoil");
                         recoil.motion = recoilClip;
                         var shot = usm.AddAnyStateTransition(recoil);
@@ -508,12 +509,16 @@ namespace Hollowstring.EditorTools
                         shot.duration = 0.05f;
                         shot.canTransitionToSelf = true;
                         shot.AddCondition(T, 0f, "Release");
-                        shot.AddCondition(T, 0f, "Aiming");
                         var next = recoil.AddTransition(draw);
                         next.hasExitTime = true;
                         next.exitTime = 0.5f;
                         next.duration = 0.12f;
-                        Transition(recoil.AddTransition(empty), (F, "Aiming"));
+                        next.AddCondition(T, 0f, "Aiming");
+                        var lower = recoil.AddTransition(empty);
+                        lower.hasExitTime = true;
+                        lower.exitTime = 0.5f;
+                        lower.duration = 0.25f;
+                        lower.AddCondition(F, 0f, "Aiming");
                     }
                 }
                 else
