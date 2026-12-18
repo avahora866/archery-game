@@ -16,7 +16,7 @@ You don't need to bake or set anything up first. The `Prototype Bootstrap` objec
 
 ## Using the Unity robot character (Starter Assets)
 
-The player and guards are built from simple shapes until you import Unity's free **Starter Assets – Third Person** package. After that, the game picks up its robot automatically and uses it for everyone: the player in its normal colours, guards tinted red and the tower archer tinted blue. The player's robot animates idle, walk, run, jump and fall, and the guards walk and run from their NavMesh movement. The package isn't committed to this repo, because the Asset Store licence doesn't allow redistributing it.
+The player and guards are built from simple shapes until you import Unity's free **Starter Assets – Third Person** package. After that, the game picks up its robot automatically and uses it for everyone: the player in its normal colours, guards tinted red and the tower archer tinted blue. The player's robot animates idle, walk, run, jump and fall, and the guards walk and run from their NavMesh movement. Guards carry a sword in the right hand and the archer a bow in the left. The weapons follow the robot's hand bones, and guards raise the sword and chop when they attack. The package isn't committed to this repo, because the Asset Store licence doesn't allow redistributing it.
 
 1. Add **Starter Assets – Third Person** to your Unity account from the Asset Store (it's free). In Unity 6 it may be listed as *Starter Assets: Character Controllers | URP*.
 2. In Unity, open **Window → Package Manager → My Assets**, find the package, then **Download** and **Import**. If Unity asks to install dependencies (Input System, Cinemachine), say yes.

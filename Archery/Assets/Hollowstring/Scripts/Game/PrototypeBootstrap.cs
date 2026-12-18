@@ -132,10 +132,8 @@ namespace Hollowstring
             var bowPivot = new GameObject("Bow Pivot").transform;
             bowPivot.SetParent(go.transform, false);
             bowPivot.localPosition = new Vector3(-0.12f, 1.42f, 0.15f);
-            Part(bowPivot, PrimitiveType.Cube, new Vector3(0f, 0f, 0.38f), new Vector3(0.04f, 1.1f, 0.06f), BowColor);
-            Part(bowPivot, PrimitiveType.Cube, new Vector3(0f, 0.5f, 0.33f), new Vector3(0.04f, 0.15f, 0.08f), BowColor);
-            Part(bowPivot, PrimitiveType.Cube, new Vector3(0f, -0.5f, 0.33f), new Vector3(0.04f, 0.15f, 0.08f), BowColor);
-            Part(bowPivot, PrimitiveType.Cube, new Vector3(0f, 0f, 0.3f), new Vector3(0.008f, 1.05f, 0.008f), new Color(0.9f, 0.9f, 0.85f));
+            // Same bow model the archer carries; its string sits at z = 0.42 - 0.18 = 0.24.
+            WeaponProps.BuildBow(bowPivot).localPosition = new Vector3(0f, 0f, 0.42f);
 
             var nocked = new GameObject("Nocked Arrow").transform;
             nocked.SetParent(bowPivot, false);
@@ -229,12 +227,6 @@ namespace Hollowstring
                 Part(go.transform, PrimitiveType.Cube, new Vector3(0f, 1.62f, 0.19f), new Vector3(0.26f, 0.07f, 0.06f), new Color(0.15f, 0.15f, 0.15f));
             }
 
-            // Weapons make the role readable at a glance: bow for archers, sword for guards.
-            if (spawn.archer)
-                Part(go.transform, PrimitiveType.Cube, new Vector3(-0.42f, 1.1f, 0.1f), new Vector3(0.04f, 1.1f, 0.06f), BowColor);
-            else
-                Part(go.transform, PrimitiveType.Cube, new Vector3(0.42f, 0.9f, 0.25f), new Vector3(0.06f, 0.06f, 0.9f), HelmetColor);
-
             if (onNavMesh)
             {
                 var agent = go.AddComponent<NavMeshAgent>();
@@ -265,6 +257,18 @@ namespace Hollowstring
 
             if (animator != null)
                 animator.gameObject.AddComponent<CharacterAnimator>().Init(go.GetComponent<NavMeshAgent>(), brain, health);
+
+            // Weapons make the role readable at a glance: a bow in the archer's left hand, a sword in
+            // the guards' right. On the robot they follow the hand bones; on the shape-built body
+            // they're held at the side.
+            Transform weapon = spawn.archer ? WeaponProps.BuildBow(go.transform) : WeaponProps.BuildSword(go.transform);
+            var kind = spawn.archer ? WeaponAttachment.Kind.Bow : WeaponAttachment.Kind.Sword;
+            bool inHand = animator != null && WeaponAttachment.Attach(weapon, animator, !spawn.archer, kind, go.transform, brain);
+            if (!inHand)
+            {
+                weapon.localPosition = spawn.archer ? new Vector3(-0.42f, 1.1f, 0.1f) : new Vector3(0.42f, 0.9f, 0.15f);
+                weapon.localRotation = Quaternion.identity;
+            }
 
             GameLayers.SetLayerRecursively(go, GameLayers.Enemy);
         }
