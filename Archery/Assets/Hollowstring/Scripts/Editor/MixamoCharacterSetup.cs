@@ -32,26 +32,36 @@ namespace Hollowstring.EditorTools
             { "idle", Slot.Idle }, { "breathingidle", Slot.Idle },
             { "walk", Slot.Walk }, { "walking", Slot.Walk },
             { "run", Slot.Run }, { "running", Slot.Run },
-            { "crouchidle", Slot.CrouchIdle }, { "crouchingidle", Slot.CrouchIdle },
+            { "crouchidle", Slot.CrouchIdle }, { "crouchingidle", Slot.CrouchIdle }, { "crouching", Slot.CrouchIdle },
             { "crouchwalk", Slot.CrouchWalk }, { "crouchwalking", Slot.CrouchWalk }, { "crouchedwalking", Slot.CrouchWalk }, { "sneakwalk", Slot.CrouchWalk },
             { "jump", Slot.Jump }, { "jumping", Slot.Jump },
             { "fall", Slot.Fall }, { "falling", Slot.Fall }, { "fallingidle", Slot.Fall },
             { "climb", Slot.Climb }, { "climbing", Slot.Climb },
             { "hang", Slot.Hang }, { "hanging", Slot.Hang }, { "hangingidle", Slot.Hang },
             { "aim", Slot.Aim }, { "aiming", Slot.Aim }, { "bowaim", Slot.Aim },
+            // Mixamo's longbow pack, under the names it downloads with.
+            { "standingidle01", Slot.Idle }, { "standingidle", Slot.Idle },
+            { "standingaimoverdraw", Slot.Aim },
         };
+
+        /// <summary>
+        /// Clips that win when two files fill the same slot: the longbow pack's idle holds the bow,
+        /// so it beats a plain Idle.fbx.
+        /// </summary>
+        static readonly HashSet<string> Preferred = new HashSet<string> { "standingidle01", "standingidle", "standingaimoverdraw" };
+
+        static string KeyOf(string path)
+        {
+            string name = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+            return new string(name.Where(char.IsLetterOrDigit).ToArray());
+        }
 
         static readonly HashSet<Slot> Looping = new HashSet<Slot>
         {
             Slot.Idle, Slot.Walk, Slot.Run, Slot.CrouchIdle, Slot.CrouchWalk, Slot.Fall, Slot.Climb, Slot.Hang, Slot.Aim
         };
 
-        static Slot SlotOf(string path)
-        {
-            string name = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-            string key = new string(name.Where(char.IsLetterOrDigit).ToArray());
-            return FileNames.TryGetValue(key, out Slot slot) ? slot : Slot.None;
-        }
+        static Slot SlotOf(string path) => FileNames.TryGetValue(KeyOf(path), out Slot slot) ? slot : Slot.None;
 
         static bool IsSourceFbx(string path)
         {
@@ -138,7 +148,7 @@ namespace Hollowstring.EditorTools
             }
 
             var clips = new Dictionary<Slot, AnimationClip>();
-            foreach (var path in paths)
+            foreach (var path in paths.OrderBy(p => Preferred.Contains(KeyOf(p)) ? 0 : 1))
             {
                 Slot slot = SlotOf(path);
                 if (slot == Slot.None || slot == Slot.Character || clips.ContainsKey(slot)) continue;
@@ -304,6 +314,10 @@ namespace Hollowstring.EditorTools
             PrefabUtility.SaveAsPrefabAsset(instance, PrefabPath);
             Object.DestroyImmediate(instance);
             AssetDatabase.SaveAssets();
+            // The controller was deleted and re-created at the same path, so the editor's loaded copy
+            // of the prefab can still point at the old, destroyed controller (seen after two rebuilds in
+            // a row). Re-importing reloads it from disk, where the link is right.
+            AssetDatabase.ImportAsset(PrefabPath, ImportAssetOptions.ForceUpdate);
         }
 
         // ---------------------------------------------------------------- helpers

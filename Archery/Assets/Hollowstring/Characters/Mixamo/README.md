@@ -32,9 +32,17 @@ For each animation:
 
 ### Using a pack (for example the longbow pack)
 
-Packs download as a zip with all the settings above, plus **Pose: T-pose**. Unzip it somewhere else first, then copy only the clips you want into this folder, renamed to the names in the table. For example, rename "standing aim overdraw" to `Aim.fbx`. A bow pack's standing idle, walk forward and run forward clips also make good `Idle`, `Walk` and `Run` clips, because the character then carries the bow while moving. Clips without "In Place" are fine: the import keeps them in place. Don't drop the whole pack into this folder, because files with other names are ignored and only add clutter.
+Packs download as a zip with all the settings above, plus **Pose: T-pose**. Unzip it somewhere else first, then copy only the clips you want into this folder. These Mixamo names work as they are, with no renaming:
 
-If `Aim.fbx` is present, the bow moves into the character's left hand and comes up when you aim. Names aren't case-sensitive, and spaces and underscores are ignored, so `crouch_walk.fbx` also works. The Console lists which clips were found and which are missing.
+| Mixamo file | Used as |
+| --- | --- |
+| `standing aim overdraw.fbx` (longbow pack) | `Aim` |
+| `standing idle 01.fbx` (longbow pack) | `Idle`, preferred over a plain `Idle.fbx` |
+| `Crouching.fbx` | `CrouchIdle` |
+
+Anything else, rename to the names in the table. A bow pack's standing idle, walk forward and run forward clips also make good `Idle`, `Walk` and `Run` clips, because the character then carries the bow while moving. Clips without "In Place" are fine: the import keeps them in place. Don't drop the whole pack into this folder, because files with other names are ignored and only add clutter.
+
+If an aim clip is present, the bow moves into the character's left hand and comes up when you aim, and the upper body turns so the bow arm points at the crosshair, looking up or down too. Names aren't case-sensitive, and spaces and underscores are ignored, so `crouch_walk.fbx` also works. The Console lists which clips were found and which are missing.
 
 ## Git
 

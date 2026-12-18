@@ -12,9 +12,14 @@ namespace Hollowstring
     /// Lives on the same GameObject as the Animator so it can receive the clips' animation events.
     /// </summary>
     [RequireComponent(typeof(Animator))]
+    // Before WeaponAttachment, so the bow follows the corrected hand in the same frame.
+    [DefaultExecutionOrder(-10)]
     public class CharacterAnimator : MonoBehaviour
     {
         public float speedSmoothing = 10f;
+        [Header("Aim pose (player with an Aim clip)")]
+        [Tooltip("The most the chest is turned to line the bow arm up, in degrees.")]
+        public float maxAimCorrection = 70f;
         [Tooltip("Seconds airborne before switching to the fall pose.")]
         public float freeFallDelay = 0.15f;
 
@@ -27,6 +32,10 @@ namespace Hollowstring
         float blendSpeed;
         float climbRate;
         float airTime;
+        bool hasAimLayer;
+        static readonly int AimStateId = Animator.StringToHash("Aim");
+        const int UpperBodyLayer = 1;
+        Transform chest, bowUpperArm, bowHand;
 
         static readonly int SpeedId = Animator.StringToHash("Speed");
         static readonly int MotionSpeedId = Animator.StringToHash("MotionSpeed");
@@ -70,6 +79,51 @@ namespace Hollowstring
             parameters.Clear();
             foreach (var p in animator.parameters) parameters.Add(p.nameHash);
             runReferenceSpeed = parameters.Contains(RunReferenceId) ? animator.GetFloat(RunReferenceId) : 0f;
+
+            hasAimLayer = animator.isHuman && animator.layerCount > 1;
+            if (hasAimLayer)
+            {
+                chest = animator.GetBoneTransform(HumanBodyBones.Chest);
+                if (chest == null) chest = animator.GetBoneTransform(HumanBodyBones.Spine);
+                bowUpperArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                bowHand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+                hasAimLayer = chest != null && bowUpperArm != null && bowHand != null;
+            }
+        }
+
+        /// <summary>
+        /// The aim clip holds the bow arm wherever its author pointed it (about 20 degrees off for
+        /// Mixamo's overdraw) and never looks up or down. After the Animator has posed the body,
+        /// turn the chest so the bow arm points along the crosshair. Purely visual: arrows already
+        /// fly along the camera's aim.
+        /// </summary>
+        void LateUpdate()
+        {
+            if (!hasAimLayer || move == null || !animator.enabled) return;
+            var cam = move.ViewCamera;
+            if (cam == null) return;
+
+            // Follow the aim layer's own blend, so the chest only turns as far as the arm has come up.
+            float aimWeight = AimPoseWeight();
+            if (aimWeight <= 0f) return;
+
+            Vector3 arm = bowHand.position - bowUpperArm.position;
+            if (arm.sqrMagnitude < 1e-6f) return;
+            Quaternion fix = Quaternion.FromToRotation(arm, cam.AimRay.direction);
+            fix.ToAngleAxis(out float angle, out Vector3 axis);
+            if (angle > 180f) angle -= 360f;
+            angle = Mathf.Clamp(angle, -maxAimCorrection, maxAimCorrection) * aimWeight;
+            chest.rotation = Quaternion.AngleAxis(angle, axis) * chest.rotation;
+        }
+
+        /// <summary>How fully the upper body is in the Aim pose: 0 to 1, following its transitions.</summary>
+        float AimPoseWeight()
+        {
+            bool currentIsAim = animator.GetCurrentAnimatorStateInfo(UpperBodyLayer).shortNameHash == AimStateId;
+            if (!animator.IsInTransition(UpperBodyLayer)) return currentIsAim ? 1f : 0f;
+            float t = Mathf.Clamp01(animator.GetAnimatorTransitionInfo(UpperBodyLayer).normalizedTime);
+            bool nextIsAim = animator.GetNextAnimatorStateInfo(UpperBodyLayer).shortNameHash == AimStateId;
+            return nextIsAim ? t : currentIsAim ? 1f - t : 0f;
         }
 
         float MotionSpeedFor(float speed) =>

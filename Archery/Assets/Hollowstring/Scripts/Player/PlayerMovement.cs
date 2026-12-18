@@ -74,6 +74,8 @@ namespace Hollowstring
         CharacterController controller;
         PlayerInputHandler input;
         ThirdPersonCamera cam;
+        /// <summary>The camera the player aims with.</summary>
+        public ThirdPersonCamera ViewCamera => cam;
         ClimbController climb;
         Health health;
 
