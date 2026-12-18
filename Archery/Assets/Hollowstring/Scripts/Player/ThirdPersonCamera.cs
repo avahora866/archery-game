@@ -16,6 +16,13 @@ namespace Hollowstring
         public float minPitch = -70f;
         public float maxPitch = 75f;
 
+        [Header("Gamepad look (degrees per second at full stick)")]
+        public float stickYawSpeed = 240f;
+        public float stickPitchSpeed = 160f;
+        [Tooltip("Exponent applied to stick deflection: higher gives finer control near the centre.")]
+        public float stickResponse = 2f;
+        public bool invertStickY = false;
+
         [Header("Offsets (right, up, back) from the pivot")]
         public Vector3 exploreOffset = new Vector3(0.45f, 0.2f, -4.2f);
         public Vector3 aimOffset = new Vector3(0.65f, 0.05f, -1.6f);
@@ -26,6 +33,8 @@ namespace Hollowstring
 
         [Header("Collision")]
         public float collisionRadius = 0.2f;
+        [Tooltip("How fast the camera eases back out after an obstacle stops blocking it.")]
+        public float collisionRecoverSpeed = 5f;
 
         public float Yaw { get; private set; }
         public float Pitch { get; private set; }
@@ -39,6 +48,7 @@ namespace Hollowstring
         float aimBlend;
         float recoil;
         Vector3 smoothedPivot;
+        float currentDistance = -1f;
 
         public Ray AimRay => Cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
 
@@ -78,10 +88,19 @@ namespace Hollowstring
         {
             if (target == null) return;
 
-            float sens = sensitivity * Mathf.Lerp(1f, aimSensitivityMultiplier, aimBlend);
+            float aimMultiplier = Mathf.Lerp(1f, aimSensitivityMultiplier, aimBlend);
+            float sens = sensitivity * aimMultiplier;
             Vector2 look = input != null ? input.Look : Vector2.zero;
-            Yaw += look.x * sens;
-            Pitch = Mathf.Clamp(Pitch - look.y * sens - recoil, minPitch, maxPitch);
+            Vector2 stick = input != null ? input.LookStick : Vector2.zero;
+
+            // Stick: curve the deflection for fine aiming, then turn it into degrees per second.
+            float deflection = Mathf.Clamp01(stick.magnitude);
+            if (deflection > 0f) stick = stick / deflection * Mathf.Pow(deflection, stickResponse);
+            float stickYaw = stick.x * stickYawSpeed * aimMultiplier * Time.deltaTime;
+            float stickPitch = stick.y * stickPitchSpeed * aimMultiplier * Time.deltaTime * (invertStickY ? -1f : 1f);
+
+            Yaw += look.x * sens + stickYaw;
+            Pitch = Mathf.Clamp(Pitch - look.y * sens - stickPitch - recoil, minPitch, maxPitch);
             recoil = 0f;
 
             aimBlend = Mathf.MoveTowards(aimBlend, AimMode ? 1f : 0f, blendSpeed * Time.deltaTime);
@@ -100,8 +119,18 @@ namespace Hollowstring
             // then pull back from the shoulder.
             Vector3 shoulder = smoothedPivot + rotation * new Vector3(offset.x, offset.y, 0f);
             shoulder = CastFrom(smoothedPivot, shoulder);
-            Vector3 desired = shoulder + rotation * new Vector3(0f, 0f, offset.z);
-            Vector3 final = CastFrom(shoulder, desired);
+            // Pull in at once when something blocks the view, but ease back out so the camera
+            // doesn't pop as the player brushes past posts and corners.
+            Vector3 back = rotation * Vector3.back;
+            float wanted = -offset.z;
+            float allowed = wanted;
+            if (Physics.SphereCast(shoulder, collisionRadius, back, out RaycastHit hit, wanted, GameLayers.WorldMask, QueryTriggerInteraction.Ignore))
+                allowed = Mathf.Max(0f, hit.distance - 0.05f);
+            if (currentDistance < 0f || allowed < currentDistance)
+                currentDistance = allowed;
+            else
+                currentDistance = Mathf.Lerp(currentDistance, allowed, 1f - Mathf.Exp(-collisionRecoverSpeed * Time.deltaTime));
+            Vector3 final = shoulder + back * currentDistance;
 
             transform.SetPositionAndRotation(final, rotation);
             Cam.fieldOfView = Mathf.Lerp(exploreFov, aimFov - fullDrawZoom * DrawCharge, blend);
