@@ -1,6 +1,6 @@
 // Vaulting Low Wall 1 in the courtyard from the ways a player actually approaches it: jump from
 // standing at several distances, jump while walking in (early and late), jump at an angle, and
-// sprint into it without jumping. Every one should vault. Guards are switched off. Play mode; ~25 s.
+// sprint into it without jumping. Every one should vault, with the Vault animation state playing. Guards are switched off. Play mode; ~25 s.
 using UnityEngine;
 using UnityEditor;
 using System.Collections.Generic;
@@ -23,6 +23,7 @@ internal class CommandScript : IRunCommand
         var player = GameObject.Find("Player");
         var move = player.GetComponent<PlayerMovement>();
         var cam = Object.FindFirstObjectByType<ThirdPersonCamera>();
+        var anim = player.GetComponentInChildren<Animator>();
         var pad = InputSystem.GetDevice("CheckPad") as Gamepad ?? InputSystem.AddDevice<Gamepad>("CheckPad");
         const float wallFace = 11.8f, wallX = 10f; // Low Wall 1 spans x 7..13, its south face at z 11.8
 
@@ -40,7 +41,7 @@ internal class CommandScript : IRunCommand
         };
 
         var sb = new StringBuilder();
-        int index = -1, phase = 0; double t0 = 0; bool vaulted = false, jumped = false;
+        int index = -1, phase = 0; double t0 = 0; bool vaulted = false, jumped = false, animated = false;
         Vector3 stick = Vector3.zero;
         EditorApplication.CallbackFunction tick = null;
         tick = () =>
@@ -68,7 +69,7 @@ internal class CommandScript : IRunCommand
                 player.transform.rotation = Quaternion.LookRotation(dir);
                 typeof(ThirdPersonCamera).GetProperty("Yaw").SetValue(cam, a);
                 stick = new Vector3(Mathf.Sin(0f), 0f, 1f);
-                vaulted = false; jumped = false; phase = 1; t0 = EditorApplication.timeSinceStartup;
+                vaulted = false; jumped = false; animated = false; phase = 1; t0 = EditorApplication.timeSinceStartup;
                 return;
             }
             var cs = cases[index];
@@ -87,10 +88,12 @@ internal class CommandScript : IRunCommand
                 if (press) { s = s.WithButton(GamepadButton.South); jumped = true; }
                 InputSystem.QueueStateEvent(pad, s);
                 if (move.State == MovementState.Vaulting) vaulted = true;
+                if (anim.GetCurrentAnimatorStateInfo(0).IsName("Vault") || anim.GetNextAnimatorStateInfo(0).IsName("Vault")) animated = true;
                 bool over = player.transform.position.z > wallFace + 0.6f;
                 if (el > 3.0 || (over && move.IsGrounded))
                 {
-                    sb.AppendLine((vaulted ? "PASS " : "FAIL ") + cs.name + (vaulted ? "" : " (ended " + (over ? "past the wall without vaulting" : "in front of the wall") + ", state " + move.State + ")"));
+                    bool ok = vaulted && animated;
+                    sb.AppendLine((ok ? "PASS " : "FAIL ") + cs.name + (vaulted ? (animated ? "" : " (vaulted, but the Vault animation never played)") : " (ended " + (over ? "past the wall without vaulting" : "in front of the wall") + ", state " + move.State + ")"));
                     phase = 0;
                 }
             }

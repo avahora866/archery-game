@@ -50,7 +50,7 @@ namespace Hollowstring.EditorTools
             { "fallaloop", Slot.Fall },
             { "climbingladder", Slot.Ladder }, { "ladder", Slot.Ladder }, { "ladderclimb", Slot.Ladder },
             { "climbingarope", Slot.Rope }, { "climbingrope", Slot.Rope }, { "rope", Slot.Rope }, { "ropeclimb", Slot.Rope },
-            { "vault", Slot.Vault }, { "jumpover", Slot.Vault }, { "runningjump", Slot.Vault },
+            { "vault", Slot.Vault }, { "vaultoverbox", Slot.Vault }, { "jumpover", Slot.Vault }, { "runningjump", Slot.Vault },
             { "land", Slot.Land }, { "landing", Slot.Land },
             { "fallalandtostandingidle01", Slot.Land }, { "fallalandtostandingidle02", Slot.Land },
         };
@@ -89,6 +89,8 @@ namespace Hollowstring.EditorTools
         static readonly Dictionary<string, (float from, float to)> TrimRange = new Dictionary<string, (float, float)>
         {
             { "jump", (0.33f, 0.72f) },
+            // Mixamo's "Vault Over Box" runs up for 0.35 s and stands about for 2 s after landing: keep the hop.
+            { "vaultoverbox", (0.10f, 0.425f) },
         };
 
         static readonly HashSet<Slot> Climbing = new HashSet<Slot> { Slot.Climb, Slot.Ladder, Slot.Rope };
@@ -114,7 +116,7 @@ namespace Hollowstring.EditorTools
         // the import settings below change, or clips already in the folder keep the old settings
         // (as happened when root motion stopped being baked: walk, run and sneak kept walking ahead
         // of the character and snapping back every step).
-        public override uint GetVersion() => 7;
+        public override uint GetVersion() => 9;
 
         void OnPreprocessModel()
         {
@@ -157,10 +159,13 @@ namespace Hollowstring.EditorTools
                 // the Animator has applyRootMotion off. That keeps clips without "In Place" (such as
                 // pack downloads) from walking away from the character and snapping back each loop.
                 clip.lockRootRotation = true;
-                clip.keepOriginalOrientation = true;
+                // Climbing clips are lined up by the way the body faces, since some (Mixamo's
+                // "Climbing Ladder") are recorded facing away from their root and would climb backwards.
+                clip.keepOriginalOrientation = !Climbing.Contains(slot);
                 // Climbing clips rise as they play; that height comes from the controller instead, so
                 // it isn't baked in (it would climb above the hands and snap back down each loop).
-                clip.lockRootHeightY = !Climbing.Contains(slot);
+                // The vault's hop over the box is left out too: the vault move itself carries her up and over.
+                clip.lockRootHeightY = !Climbing.Contains(slot) && slot != Slot.Vault;
                 clip.keepOriginalPositionY = true;
                 clip.lockRootPositionXZ = false;
             }
@@ -190,8 +195,24 @@ namespace Hollowstring.EditorTools
         static void BuildAutomatically()
         {
             EditorApplication.delayCall -= BuildAutomatically;
+            // Never rebuild in play mode: replacing the controller there leaves the playing
+            // character with no animations. Wait until play mode ends (the flag stays set).
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                EditorApplication.playModeStateChanged -= BuildAfterPlay;
+                EditorApplication.playModeStateChanged += BuildAfterPlay;
+                return;
+            }
             SessionState.SetBool(BuildPendingKey, false);
             Build(false);
+        }
+
+        static void BuildAfterPlay(PlayModeStateChange change)
+        {
+            if (change != PlayModeStateChange.EnteredEditMode) return;
+            EditorApplication.playModeStateChanged -= BuildAfterPlay;
+            EditorApplication.delayCall -= BuildAutomatically;
+            EditorApplication.delayCall += BuildAutomatically;
         }
 
         [MenuItem("Hollowstring/Rebuild Mixamo Character")]
@@ -365,8 +386,8 @@ namespace Hollowstring.EditorTools
             // Roll: the dive clip, sped up or slowed to fit the roll's length (RollSpeed).
             AnimatorState roll = AddClipState(sm, "Roll", Get(Slot.Roll));
             if (roll != null) { roll.speedParameter = "RollSpeed"; roll.speedParameterActive = true; }
-            // Vault: played over the vault's length (VaultSpeed). Without a clip the running pose carries over.
-            AnimatorState vault = AddClipState(sm, "Vault", Get(Slot.Vault));
+            // Vault: played over the vault's length (VaultSpeed). Without a vault clip the jump's leap stands in.
+            AnimatorState vault = AddClipState(sm, "Vault", Get(Slot.Vault, Slot.Jump));
             if (vault != null) { vault.speedParameter = "VaultSpeed"; vault.speedParameterActive = true; }
             // Landing from a long fall: the start of the land-to-idle clip, cut short by CharacterAnimator.
             AnimatorState land = AddClipState(sm, "Land", Get(Slot.Land));

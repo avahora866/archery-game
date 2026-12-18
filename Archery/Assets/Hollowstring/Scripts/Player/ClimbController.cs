@@ -30,7 +30,7 @@ namespace Hollowstring
         public float maxVaultHeight = 1.25f;
         public float maxMantleHeight = 1.6f;
         public float maxVaultDepth = 1.1f;
-        public float vaultDuration = 0.45f;
+        public float vaultDuration = 0.6f;
         public float mantleDuration = 0.6f;
         public float autoVaultDistance = 0.45f;
         [Tooltip("How far ahead a jump looks for something to vault, per m/s of speed, on top of the 1 m reach from standing.")]
@@ -45,8 +45,8 @@ namespace Hollowstring
         public float regrabCooldown = 0.35f;
 
         [Header("Ladders and ropes")]
-        public float ladderClimbSpeed = 2.2f;
-        public float ropeClimbSpeed = 1.5f;
+        public float ladderClimbSpeed = 1.4f;
+        public float ropeClimbSpeed = 0.6f;
         [Tooltip("How close (m, sideways) the character must be to a ladder or rope to grab it.")]
         public float lineGrabRadius = 0.75f;
         public float ropeTurnSpeed = 120f;
@@ -267,7 +267,8 @@ namespace Hollowstring
                 return;
             }
             if (input.CrouchPressed) { LetGoOfLine(ladder ? -lineFacing * 0.5f : Vector3.zero); return; }
-            if (move.ConsumeStamina(climbDrain * dt)) { LetGoOfLine(ladder ? -lineFacing * 0.5f : Vector3.zero); return; }
+            // Half the wall's drain: hands and feet both have something to hold.
+            if (move.ConsumeStamina(climbDrain * 0.5f * dt)) { LetGoOfLine(ladder ? -lineFacing * 0.5f : Vector3.zero); return; }
 
             // On a rope, left and right walk round it.
             if (!ladder && Mathf.Abs(m.x) > 0.1f)

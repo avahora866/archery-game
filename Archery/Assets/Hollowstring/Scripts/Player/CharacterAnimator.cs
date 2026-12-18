@@ -37,6 +37,9 @@ namespace Hollowstring
         readonly HashSet<int> parameters = new HashSet<int>();
         float blendSpeed;
         float climbRate;
+        // How fast each climbing clip itself rises at normal speed (m/s), so it plays in step with the climb.
+        float wallClimbPace = WallClimbPace, ladderPace = WallClimbPace, ropePace = WallClimbPace;
+        const float WallClimbPace = 1.8f;
         float airTime;
         float landTimer;
         float previousAirTime;
@@ -110,10 +113,12 @@ namespace Hollowstring
                 ? animator.runtimeAnimatorController.animationClips.FirstOrDefault(c => c != null && c.name == "Roll")
                 : null;
             rollClipLength = rollClip != null ? rollClip.length : 0f;
-            var vaultClip = animator.runtimeAnimatorController != null
-                ? animator.runtimeAnimatorController.animationClips.FirstOrDefault(c => c != null && c.name == "Vault")
-                : null;
+            // The Vault state plays the vault clip, or the jump's leap in its place.
+            var vaultClip = Clip("Vault") ?? Clip("Jump");
             vaultClipLength = vaultClip != null ? vaultClip.length : 0f;
+            // Ladder and rope states fall back to the next clip down, as the controller does.
+            ladderPace = RisePace(Clip("Ladder") ?? Clip("Climb"));
+            ropePace = RisePace(Clip("Rope") ?? Clip("Ladder") ?? Clip("Climb"));
 
             hasAimLayer = animator.isHuman && animator.layerCount > 1;
             if (hasAimLayer)
@@ -255,8 +260,22 @@ namespace Hollowstring
             SetFloat(AimMotionSpeedId, aimSpeed);
             // Climb clip plays while moving on the wall and holds its pose while still.
             float wallSpeed = onWall ? move.Velocity.magnitude : 0f;
-            climbRate = Mathf.Lerp(climbRate, Mathf.Clamp(wallSpeed / 1.8f, 0f, 1.4f), 1f - Mathf.Exp(-12f * dt));
+            float pace = move.State == MovementState.Ladder ? ladderPace : move.State == MovementState.Rope ? ropePace : wallClimbPace;
+            float maxRate = move.State == MovementState.Ladder || move.State == MovementState.Rope ? 4f : 1.4f;
+            climbRate = Mathf.Lerp(climbRate, Mathf.Clamp(wallSpeed / pace, 0f, maxRate), 1f - Mathf.Exp(-12f * dt));
             SetFloat(ClimbSpeedId, climbRate);
+        }
+
+        AnimationClip Clip(string name) => animator.runtimeAnimatorController != null
+            ? animator.runtimeAnimatorController.animationClips.FirstOrDefault(c => c != null && c.name == name)
+            : null;
+
+        // The wall climb clip keeps its old tuned pace; ladder and rope clips go by how far they rise.
+        float RisePace(AnimationClip clip)
+        {
+            if (clip == null || clip.name == "Climb") return wallClimbPace;
+            float rise = Mathf.Abs(clip.averageSpeed.y);
+            return rise > 0.05f ? rise : wallClimbPace;
         }
 
         void SetFloat(int id, float value)

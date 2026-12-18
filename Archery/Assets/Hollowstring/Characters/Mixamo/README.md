@@ -29,7 +29,7 @@ For each animation:
 | `Climb.fbx` | Climbing (Climbing Up Wall) | Optional |
 | `Hang.fbx` | Hanging Idle | Optional |
 | `Aim.fbx` | Standing Aim Overdraw (from the bow and arrow set) | Optional |
-| `Vault.fbx` | Jump Over (or Vault) | Optional; without it a vault plays the running pose |
+| `Vault.fbx` | Jump Over (or Vault) | Optional; without it a vault plays the jump's leap |
 | `Ladder.fbx` | Climbing Ladder | Optional; falls back to `Climb` |
 | `Rope.fbx` | Climbing A Rope | Optional; falls back to `Ladder`, then `Climb` |
 
@@ -52,6 +52,7 @@ Packs download as a zip with all the settings above, plus **Pose: T-pose**. Unzi
 | `Climbing.fbx` | `Climb` |
 | `Climbing Ladder.fbx` | `Ladder` |
 | `Climbing A Rope.fbx` | `Rope` |
+| `Vault Over Box.fbx` | `Vault`; only the hop is used (the run-up and the standing about after landing are trimmed off) |
 
 Anything else, rename to the names in the table. The walk and run blend points follow each clip's own pace, so the feet match the ground whichever clips you use. Clips without "In Place" are fine: the import keeps them in place. Don't drop the whole pack into this folder, because files with other names are ignored and only add clutter.
 
