@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "unity-mcp": {
+      "command": "C:\\Users\\avaho\\.unity\\relay\\relay_win.exe",
+      "args": ["--mcp", "--project-path", "C:\\Users\\avaho\\Documents\\Programming\\archery-game\\Archery"]
+    }
+  }
+}
