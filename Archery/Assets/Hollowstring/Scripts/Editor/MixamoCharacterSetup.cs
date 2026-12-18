@@ -86,12 +86,15 @@ namespace Hollowstring.EditorTools
                 clip.name = slot.ToString();
                 clip.loopTime = Looping.Contains(slot);
                 // Keep every clip in place: the CharacterController moves the character, not the animation.
+                // Rotation and height are baked into the pose (no drift, keeps the vertical bob).
+                // Horizontal movement is NOT baked, so it becomes root motion, which is ignored because
+                // the Animator has applyRootMotion off. That keeps clips without "In Place" (such as
+                // pack downloads) from walking away from the character and snapping back each loop.
                 clip.lockRootRotation = true;
                 clip.keepOriginalOrientation = true;
                 clip.lockRootHeightY = true;
                 clip.keepOriginalPositionY = true;
-                clip.lockRootPositionXZ = true;
-                clip.keepOriginalPositionXZ = true;
+                clip.lockRootPositionXZ = false;
             }
             importer.clipAnimations = clips;
         }
