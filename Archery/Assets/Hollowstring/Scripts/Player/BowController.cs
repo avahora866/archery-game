@@ -73,6 +73,8 @@ namespace Hollowstring
         public float AimDistance { get; private set; }
         public bool AimHitSomething { get; private set; }
         public bool DrawSoundPlaying => drawSource != null && drawSource.isPlaying;
+        /// <summary>Counts every release, so the character can play its recoil once per shot.</summary>
+        public int ShotsFired { get; private set; }
 
         readonly Dictionary<ArrowType, int> ammo = new Dictionary<ArrowType, int>();
         AudioSource drawSource;
@@ -272,6 +274,7 @@ namespace Hollowstring
 
             NoiseSystem.Emit(origin, releaseNoiseRadius, NoiseKind.BowRelease, gameObject);
             cam.AddRecoil(0.3f + 0.4f * Charge);
+            ShotsFired++;
 
             drawTime = 0f;
             Charge = 0f;

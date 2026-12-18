@@ -67,7 +67,8 @@ internal class CommandScript : IRunCommand
                 if (In("Draw")) sawDraw = true;
                 if (anim.GetCurrentAnimatorStateInfo(Upper).IsName("Draw") && !anim.IsInTransition(Upper))
                 {
-                    if (bow.Charge > 0.05f && bow.Charge < 0.2f && handsLow < 0f) handsLow = Hands();
+                    // First reading once the blend into the draw has finished (it covers the first ~0.15 s).
+                    if (bow.Charge > 0.02f && bow.Charge < 0.4f && handsLow < 0f) handsLow = Hands();
                     if (bow.Charge > 0.8f && bow.Charge < 0.97f) handsHigh = Hands();
                 }
                 if (bow.Charge >= 1f && fullAt < 0) fullAt = now;

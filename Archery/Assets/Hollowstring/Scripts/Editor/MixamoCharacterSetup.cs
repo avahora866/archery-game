@@ -24,7 +24,7 @@ namespace Hollowstring.EditorTools
         const string ResourcesFolder = "Assets/Hollowstring/Resources";
         public const string PrefabPath = ResourcesFolder + "/MixamoCharacter.prefab";
 
-        enum Slot { None, Character, Idle, Walk, Run, CrouchIdle, CrouchWalk, Jump, Fall, Land, Climb, Hang, Aim, Roll, Vault, Ladder, Rope, ClimbUp,
+        enum Slot { None, Character, Idle, Walk, Run, CrouchIdle, CrouchWalk, Jump, Fall, Land, Climb, Hang, Aim, Roll, Vault, Ladder, Rope, ClimbUp, Draw, Recoil,
                     AimWalkForward, AimWalkBack, AimWalkLeft, AimWalkRight }
 
         static readonly Dictionary<string, Slot> FileNames = new Dictionary<string, Slot>
@@ -43,6 +43,8 @@ namespace Hollowstring.EditorTools
             // Mixamo's longbow pack, under the names it downloads with.
             { "standingidle01", Slot.Idle }, { "standingidle", Slot.Idle },
             { "standingaimoverdraw", Slot.Aim },
+            { "standingdrawarrow", Slot.Draw }, { "drawarrow", Slot.Draw }, { "bowdraw", Slot.Draw },
+            { "standingaimrecoil", Slot.Recoil }, { "recoil", Slot.Recoil }, { "bowrecoil", Slot.Recoil },
             { "standingwalkforward", Slot.Walk }, { "standingrunforward", Slot.Run },
             { "standingaimwalkforward", Slot.AimWalkForward }, { "standingaimwalkback", Slot.AimWalkBack },
             { "standingaimwalkleft", Slot.AimWalkLeft }, { "standingaimwalkright", Slot.AimWalkRight },
@@ -94,6 +96,9 @@ namespace Hollowstring.EditorTools
             { "vaultoverbox", (0.10f, 0.425f) },
             // Mixamo's "Sprint To Wall Climb" sprints at the wall for its first 0.45 s: keep the climb up and over.
             { "sprinttowallclimb", (0.25f, 1.0f) },
+            // Mixamo's "standing draw arrow" reaches over the shoulder for an arrow first: keep the pull
+            // from arrow-on-the-bow to full draw, which the bow's charge scrubs through.
+            { "standingdrawarrow", (0.54f, 1.0f) },
         };
 
         static readonly HashSet<Slot> Climbing = new HashSet<Slot> { Slot.Climb, Slot.Ladder, Slot.Rope, Slot.ClimbUp };
@@ -119,7 +124,7 @@ namespace Hollowstring.EditorTools
         // the import settings below change, or clips already in the folder keep the old settings
         // (as happened when root motion stopped being baked: walk, run and sneak kept walking ahead
         // of the character and snapping back every step).
-        public override uint GetVersion() => 13;
+        public override uint GetVersion() => 14;
 
         void OnPreprocessModel()
         {
@@ -317,6 +322,10 @@ namespace Hollowstring.EditorTools
             controller.AddParameter("FreeFall", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Crouch", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Aiming", AnimatorControllerParameterType.Bool);
+            // Bow: how far the draw clip has got (0 to 1, driven by the bow's charge), full draw, and a shot.
+            controller.AddParameter("DrawAmount", AnimatorControllerParameterType.Float);
+            controller.AddParameter("FullDraw", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Release", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("Climbing", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Hanging", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Rolling", AnimatorControllerParameterType.Bool);
@@ -473,7 +482,44 @@ namespace Hollowstring.EditorTools
                 var aim = usm.AddState("Aim");
                 aim.motion = aimClip;
                 usm.defaultState = empty;
-                Transition(empty.AddTransition(aim), (T, "Aiming"));
+
+                if (clips.TryGetValue(Slot.Draw, out var drawClip))
+                {
+                    // Drawing: the draw clip scrubbed by DrawAmount, so the string comes back as the bow
+                    // charges; at full draw it hands over to the overdraw hold (Aim).
+                    var draw = usm.AddState("Draw");
+                    draw.motion = drawClip;
+                    draw.timeParameter = "DrawAmount";
+                    draw.timeParameterActive = true;
+                    Transition(empty.AddTransition(draw), (T, "Aiming"), (F, "FullDraw"));
+                    Transition(empty.AddTransition(aim), (T, "Aiming"), (T, "FullDraw"));
+                    Transition(draw.AddTransition(aim), (T, "FullDraw"));
+                    Transition(aim.AddTransition(draw), (F, "FullDraw"));
+                    Transition(draw.AddTransition(empty), (F, "Aiming"));
+
+                    if (clips.TryGetValue(Slot.Recoil, out var recoilClip))
+                    {
+                        // A shot: the string hand follows through, then she draws the next arrow. Only the
+                        // first half of the clip plays (the rest lowers the bow), about the bow's re-nock time.
+                        var recoil = usm.AddState("Recoil");
+                        recoil.motion = recoilClip;
+                        var shot = usm.AddAnyStateTransition(recoil);
+                        shot.hasExitTime = false;
+                        shot.duration = 0.05f;
+                        shot.canTransitionToSelf = true;
+                        shot.AddCondition(T, 0f, "Release");
+                        shot.AddCondition(T, 0f, "Aiming");
+                        var next = recoil.AddTransition(draw);
+                        next.hasExitTime = true;
+                        next.exitTime = 0.5f;
+                        next.duration = 0.12f;
+                        Transition(recoil.AddTransition(empty), (F, "Aiming"));
+                    }
+                }
+                else
+                {
+                    Transition(empty.AddTransition(aim), (T, "Aiming"));
+                }
                 Transition(aim.AddTransition(empty), (F, "Aiming"));
             }
 

@@ -52,6 +52,13 @@ namespace Hollowstring
         float aimWalkReferenceSpeed;
         bool hasAimLayer;
         static readonly int AimStateId = Animator.StringToHash("Aim");
+        static readonly int DrawStateId = Animator.StringToHash("Draw");
+        static readonly int RecoilStateId = Animator.StringToHash("Recoil");
+        static readonly int DrawAmountId = Animator.StringToHash("DrawAmount");
+        static readonly int FullDrawId = Animator.StringToHash("FullDraw");
+        static readonly int ReleaseId = Animator.StringToHash("Release");
+        BowController bow;
+        int shotsSeen;
         const int UpperBodyLayer = 1;
         Transform chest, bowUpperArm, bowHand;
 
@@ -93,7 +100,9 @@ namespace Hollowstring
             move = movement;
             health = movement.GetComponent<Health>();
             climb = movement.GetComponent<ClimbController>();
+            bow = movement.GetComponent<BowController>();
             CacheParameters();
+            if (bow != null) shotsSeen = bow.ShotsFired;
         }
 
         /// <summary>For enemies: animate from the NavMeshAgent's velocity.</summary>
@@ -163,15 +172,19 @@ namespace Hollowstring
             chest.rotation = Quaternion.AngleAxis(angle, axis) * chest.rotation;
         }
 
-        /// <summary>How fully the upper body is in the Aim pose: 0 to 1, following its transitions.</summary>
+        /// <summary>How fully the upper body has the bow up (drawing, holding or recoiling): 0 to 1,
+        /// following its transitions.</summary>
         float AimPoseWeight()
         {
-            bool currentIsAim = animator.GetCurrentAnimatorStateInfo(UpperBodyLayer).shortNameHash == AimStateId;
+            bool currentIsAim = IsBowUp(animator.GetCurrentAnimatorStateInfo(UpperBodyLayer).shortNameHash);
             if (!animator.IsInTransition(UpperBodyLayer)) return currentIsAim ? 1f : 0f;
             float t = Mathf.Clamp01(animator.GetAnimatorTransitionInfo(UpperBodyLayer).normalizedTime);
-            bool nextIsAim = animator.GetNextAnimatorStateInfo(UpperBodyLayer).shortNameHash == AimStateId;
+            bool nextIsAim = IsBowUp(animator.GetNextAnimatorStateInfo(UpperBodyLayer).shortNameHash);
+            if (currentIsAim && nextIsAim) return 1f;
             return nextIsAim ? t : currentIsAim ? 1f - t : 0f;
         }
+
+        static bool IsBowUp(int state) => state == AimStateId || state == DrawStateId || state == RecoilStateId;
 
         float MotionSpeedFor(float speed) =>
             runReferenceSpeed > 0f ? Mathf.Clamp(speed / runReferenceSpeed, 1f, MaxMotionSpeed) : 1f;
@@ -207,6 +220,8 @@ namespace Hollowstring
             SetBool(JumpId, false);
             SetBool(FreeFallId, false);
             SetBool(AimingId, brain.isArcher && brain.State == AwarenessState.Alerted);
+            // Guard archers hold the bow at full draw rather than scrubbing the draw clip.
+            SetBool(FullDrawId, true);
         }
 
         void UpdateFromPlayer(float dt)
@@ -230,6 +245,17 @@ namespace Hollowstring
             SetBool(FreeFallId, airborne && airTime > freeFallDelay && move.Velocity.y <= 0.5f);
             SetBool(CrouchId, move.IsCrouching);
             SetBool(AimingId, move.AimMode);
+            // Bow: the draw clip follows the charge, full draw holds the overdraw, each shot recoils.
+            if (bow != null)
+            {
+                SetFloat(DrawAmountId, bow.Charge);
+                SetBool(FullDrawId, bow.Charge >= 1f);
+                if (bow.ShotsFired != shotsSeen)
+                {
+                    shotsSeen = bow.ShotsFired;
+                    if (parameters.Contains(ReleaseId)) animator.SetTrigger(ReleaseId);
+                }
+            }
             SetBool(ClimbingId, move.State == MovementState.Climbing);
             SetBool(HangingId, move.State == MovementState.Hanging);
             SetBool(OnLadderId, move.State == MovementState.Ladder);

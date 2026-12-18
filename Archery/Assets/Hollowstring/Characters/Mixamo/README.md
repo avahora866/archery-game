@@ -40,6 +40,8 @@ Packs download as a zip with all the settings above, plus **Pose: T-pose**. Unzi
 | Mixamo file | Used as |
 | --- | --- |
 | `standing aim overdraw.fbx` (longbow pack) | `Aim` |
+| `standing draw arrow.fbx` (longbow pack) | `Draw`: pulling the string back as the bow charges (only the pull is used, not the reach for an arrow) |
+| `standing aim recoil.fbx` (longbow pack) | `Recoil`: the string hand following through after each shot |
 | `standing idle 01.fbx` (longbow pack) | `Idle`, preferred over a plain `Idle.fbx` |
 | `Crouching.fbx` | `CrouchIdle` |
 | `standing walk forward.fbx` (longbow pack) | `Walk`, preferred over a plain `Walking.fbx` |
