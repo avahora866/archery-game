@@ -66,6 +66,12 @@ namespace Hollowstring
 
         public void AddRecoil(float degrees) => recoil += degrees;
 
+        /// <summary>A short rotational shake, in degrees, that fades over about a quarter of a second.</summary>
+        public void AddShake(float amount) => shake = Mathf.Max(shake, amount);
+
+        float shake;
+        const float ShakeFadeTime = 0.25f;
+
         /// <summary>The point under the crosshair, ignoring the player.</summary>
         public Vector3 GetAimPoint(float maxDistance, int mask, out bool hitSomething)
         {
@@ -132,7 +138,16 @@ namespace Hollowstring
                 currentDistance = Mathf.Lerp(currentDistance, allowed, 1f - Mathf.Exp(-collisionRecoverSpeed * Time.deltaTime));
             Vector3 final = shoulder + back * currentDistance;
 
-            transform.SetPositionAndRotation(final, rotation);
+            // Shake only tilts the view for a moment; Yaw and Pitch are left alone, so the aim comes
+            // back exactly where it was. Unscaled time, so it still plays out during a hit-stop.
+            Quaternion viewRotation = rotation;
+            if (shake > 0f)
+            {
+                Vector2 wobble = Random.insideUnitCircle * shake;
+                viewRotation = rotation * Quaternion.Euler(wobble.y, wobble.x, 0f);
+                shake = Mathf.Max(0f, shake - Time.unscaledDeltaTime / ShakeFadeTime);
+            }
+            transform.SetPositionAndRotation(final, viewRotation);
             Cam.fieldOfView = Mathf.Lerp(exploreFov, aimFov - fullDrawZoom * DrawCharge, blend);
         }
 

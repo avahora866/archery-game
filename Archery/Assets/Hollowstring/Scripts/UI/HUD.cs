@@ -31,6 +31,48 @@ namespace Hollowstring
             visibility = playerVisibility;
             climb = climbController;
             cam = playerCamera;
+            Arrow.PlayerHit += OnPlayerHit;
+        }
+
+        void OnDestroy()
+        {
+            Arrow.PlayerHit -= OnPlayerHit;
+        }
+
+        // ---------------------------------------------------------------- hit marker
+
+        const float HitMarkerTime = 0.25f;
+        float hitMarkerStart = -999f;
+        bool hitMarkerStrong;
+
+        /// <summary>True for a moment after one of the player's arrows hits something.</summary>
+        public bool HitMarkerVisible => Time.realtimeSinceStartup - hitMarkerStart < HitMarkerTime;
+
+        void OnPlayerHit(PlayerHitInfo info)
+        {
+            hitMarkerStart = Time.realtimeSinceStartup;
+            hitMarkerStrong = info.headshot || info.killed;
+        }
+
+        void DrawHitMarker()
+        {
+            if (!HitMarkerVisible) return;
+
+            float t = (Time.realtimeSinceStartup - hitMarkerStart) / HitMarkerTime;
+            Color c = hitMarkerStrong ? new Color(1f, 0.25f, 0.2f, 1f - t) : new Color(1f, 1f, 1f, 1f - t);
+            var center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+            float inner = 8f + 4f * t;
+            float len = hitMarkerStrong ? 10f : 7f;
+
+            // Four short strokes on the diagonals, drawn by rotating the GUI around the centre.
+            Matrix4x4 old = GUI.matrix;
+            for (int i = 0; i < 4; i++)
+            {
+                GUI.matrix = old;
+                GUIUtility.RotateAroundPivot(45f + 90f * i, center);
+                Fill(new Rect(center.x + inner, center.y - 1f, len, 2f), c);
+            }
+            GUI.matrix = old;
         }
 
         void Awake()
@@ -64,6 +106,7 @@ namespace Hollowstring
             DrawPopups();
             DrawCompass();
             DrawCrosshair();
+            DrawHitMarker();
             DrawVitals();
             DrawArrows();
             DrawMessages();

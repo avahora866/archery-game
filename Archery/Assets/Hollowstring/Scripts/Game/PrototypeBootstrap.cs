@@ -58,6 +58,7 @@ namespace Hollowstring
             gm.Init(move, health, input);
             var hud = game.AddComponent<HUD>();
             hud.Init(move, bow, health, visibility, climb, cam);
+            game.AddComponent<FeelDirector>().Init(cam);
 
             GameObject enemyModel = enemyCharacterPrefab != null ? enemyCharacterPrefab : model;
             ArrowType enemyArrow = arrowTypes.First();
