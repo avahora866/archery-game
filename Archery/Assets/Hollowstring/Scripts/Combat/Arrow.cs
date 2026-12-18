@@ -8,9 +8,22 @@ namespace Hollowstring
     /// ray along the velocity before moving, which is a reliable stand-in for continuous collision
     /// detection on a thin, very fast object. The transform's origin is the arrow's tip.
     /// </summary>
+    /// <summary>A hit by one of the player's arrows, for hit markers and hit-stop.</summary>
+    public struct PlayerHitInfo
+    {
+        public Vector3 point;
+        public bool headshot;
+        public bool killed;
+    }
+
     [RequireComponent(typeof(Rigidbody))]
     public class Arrow : MonoBehaviour
     {
+        /// <summary>Raised when a player's arrow damages something (not for damage over time).</summary>
+        public static event System.Action<PlayerHitInfo> PlayerHit;
+
+        static Material trailMaterial;
+
         public const float Length = 0.8f;
         const float StuckLifetime = 120f;
         const float FlightLifetime = 15f;
@@ -20,7 +33,12 @@ namespace Hollowstring
         public static readonly List<Arrow> Stuck = new List<Arrow>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => Stuck.Clear();
+        static void ResetStatics()
+        {
+            Stuck.Clear();
+            PlayerHit = null;
+            trailMaterial = null;
+        }
 
         public ArrowType Type { get; private set; }
         public bool IsStuck { get; private set; }
@@ -70,7 +88,30 @@ namespace Hollowstring
             arrow.hitMask = hitMask;
             arrow.spawnHeight = position.y;
             arrow.spawnTime = Time.time;
+            AddTrail(go);
             return arrow;
+        }
+
+        /// <summary>A faint, short streak so the arrow's arc is easy to follow.</summary>
+        static void AddTrail(GameObject go)
+        {
+            var trail = go.AddComponent<TrailRenderer>();
+            trail.time = 0.25f;
+            trail.minVertexDistance = 0.1f;
+            trail.widthCurve = new AnimationCurve(new Keyframe(0f, 0.025f), new Keyframe(1f, 0f));
+            var gradient = new Gradient();
+            gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                             new[] { new GradientAlphaKey(0.35f, 0f), new GradientAlphaKey(0f, 1f) });
+            trail.colorGradient = gradient;
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+            if (trailMaterial == null)
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                if (shader == null) shader = Shader.Find("Sprites/Default");
+                trailMaterial = new Material(shader);
+            }
+            trail.sharedMaterial = trailMaterial;
         }
 
         /// <summary>Builds the arrow mesh out of primitives. Also used for the nocked arrow on the bow.</summary>
@@ -148,6 +189,10 @@ namespace Hollowstring
         {
             Vector3 direction = velocity.normalized;
 
+            ImpactFx.Play(hit, direction);
+            var trail = GetComponent<TrailRenderer>();
+            if (trail != null) trail.emitting = false;
+
             // Stick: the tip sinks a little into the surface.
             IsStuck = true;
             stuckTime = Time.time;
@@ -208,7 +253,10 @@ namespace Hollowstring
                 PoisonEffect.Apply(health, Type.effectDamagePerSecond, Type.effectDuration, Owner);
 
             if (Owner != null && Owner.layer == GameLayers.Player)
+            {
                 DamagePopups.ShowDamage(point, amount, headshot, health.IsDead);
+                PlayerHit?.Invoke(new PlayerHitInfo { point = point, headshot = headshot, killed = health.IsDead });
+            }
 
             NoiseSystem.Emit(point, 3f, NoiseKind.Combat, Owner);
         }
