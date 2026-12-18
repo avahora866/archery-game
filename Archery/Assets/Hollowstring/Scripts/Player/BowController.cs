@@ -50,6 +50,11 @@ namespace Hollowstring
         [Header("Pickup")]
         public float pickupRadius = 1.4f;
 
+        [Header("Aim")]
+        [Tooltip("When the crosshair is on open sky, arrows aim at a point this far along it. Arrows leave the bow, not " +
+                 "the camera, so this is where they cross the crosshair line; a sensible distance keeps holding over a target predictable.")]
+        public float aimFallbackDistance = 40f;
+
         [Header("Visuals (assigned by the bootstrap)")]
         public Transform bowPivot;
         public Transform nockedArrow;
@@ -65,8 +70,10 @@ namespace Hollowstring
         public float Sway { get; private set; }
         public float AimDistance { get; private set; }
         public bool AimHitSomething { get; private set; }
+        public bool DrawSoundPlaying => drawSource != null && drawSource.isPlaying;
 
         readonly Dictionary<ArrowType, int> ammo = new Dictionary<ArrowType, int>();
+        AudioSource drawSource;
         PlayerInputHandler input;
         PlayerMovement move;
         ThirdPersonCamera cam;
@@ -91,9 +98,37 @@ namespace Hollowstring
             ArrowTypes.Sort((a, b) => a.sortOrder.CompareTo(b.sortOrder));
             foreach (var t in ArrowTypes) ammo[t] = t.startingAmmo;
             initialized = ArrowTypes.Count > 0;
+
+            drawSource = gameObject.AddComponent<AudioSource>();
+            drawSource.playOnAwake = false;
+            drawSource.spatialBlend = 1f;
+            drawSource.minDistance = 3f;
+            drawSource.volume = 0.7f;
+        }
+
+        void StartDrawSound(MultishotSetting setting)
+        {
+            AudioClip clip = GameAudio.Get("bow_draw");
+            if (clip == null || drawSource == null) return;
+            drawSource.clip = clip;
+            // Stretch the creak to the draw length, so it ends as the bow reaches full draw.
+            drawSource.pitch = Mathf.Clamp(clip.length / Mathf.Max(0.1f, setting.drawTime), 0.6f, 1.6f);
+            drawSource.Play();
+        }
+
+        void StopDrawSound()
+        {
+            if (drawSource != null && drawSource.isPlaying) drawSource.Stop();
         }
 
         public int GetAmmo(ArrowType type) => type != null && ammo.TryGetValue(type, out int n) ? n : 0;
+
+        /// <summary>Sets how many arrows of a type the player carries, kept between 0 and the type's maximum.</summary>
+        public void SetAmmo(ArrowType type, int count)
+        {
+            if (type == null) return;
+            ammo[type] = Mathf.Clamp(count, 0, type.maxAmmo);
+        }
 
         void Update()
         {
@@ -101,6 +136,7 @@ namespace Hollowstring
 
             if (health.IsDead)
             {
+                StopDrawSound();
                 SetAim(false);
                 return;
             }
@@ -129,6 +165,7 @@ namespace Hollowstring
             }
 
             var setting = multishot[countIndex];
+            bool wasDrawing = IsDrawing;
 
             if (nockTimer > 0f)
             {
@@ -141,6 +178,9 @@ namespace Hollowstring
                 if (IsDrawing) drawTime += Time.deltaTime;
             }
 
+            if (IsDrawing && !wasDrawing) StartDrawSound(setting);
+            else if (!IsDrawing && wasDrawing) StopDrawSound();
+
             Charge = IsDrawing ? Mathf.Clamp01(drawTime / setting.drawTime) : 0f;
             heldAtFullTime = IsDrawing ? Mathf.Max(0f, drawTime - setting.drawTime) : 0f;
             Sway = heldAtFullTime > swayDelay ? Mathf.Min(maxSway, (heldAtFullTime - swayDelay) / swayGrowTime * maxSway) : 0f;
@@ -151,7 +191,7 @@ namespace Hollowstring
             if (move.State == MovementState.Airborne) CurrentSpread += airborneSpread;
             if (Time.time - health.LastDamageTime < hurtSpreadDuration) CurrentSpread += hurtSpread;
 
-            Vector3 aimPoint = cam.GetAimPoint(500f, GameLayers.PlayerArrowMask, out bool hit);
+            Vector3 aimPoint = cam.GetAimPoint(aimFallbackDistance, GameLayers.PlayerArrowMask, out bool hit);
             AimHitSomething = hit;
             AimDistance = Vector3.Distance(cam.transform.position, aimPoint);
 
@@ -173,6 +213,7 @@ namespace Hollowstring
 
         void ResetDraw()
         {
+            StopDrawSound();
             drawTime = 0f;
             Charge = 0f;
             IsDrawing = false;
@@ -223,6 +264,10 @@ namespace Hollowstring
                 Arrow.Spawn(type, spawn, dir * speed, damage, gameObject, GameLayers.PlayerArrowMask);
             }
 
+            StopDrawSound();
+            GameAudio.PlayAt("bow_release", origin, 0.9f);
+            GameAudio.PlayAt("arrow_whoosh", origin + baseDir * 2f, 0.5f, 0.1f);
+
             NoiseSystem.Emit(origin, releaseNoiseRadius, NoiseKind.BowRelease, gameObject);
             cam.AddRecoil(0.3f + 0.4f * Charge);
 
@@ -255,7 +300,7 @@ namespace Hollowstring
                 ArrowType type = ArrowTypes.Contains(arrow.Type) ? arrow.Type : ArrowTypes[0];
                 if (GetAmmo(type) >= type.maxAmmo) continue;
 
-                ammo[type] = GetAmmo(type) + 1;
+                SetAmmo(type, GetAmmo(type) + 1);
                 DamagePopups.Show(arrow.transform.position, "+1 " + type.displayName, new Color(0.7f, 0.9f, 1f));
                 Destroy(arrow.gameObject);
             }
