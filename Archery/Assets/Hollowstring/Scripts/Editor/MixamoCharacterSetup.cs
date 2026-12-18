@@ -72,6 +72,12 @@ namespace Hollowstring.EditorTools
 
         // ---------------------------------------------------------------- import settings
 
+        // Unity re-imports a clip only when the clip changes or this number does. Bump it whenever
+        // the import settings below change, or clips already in the folder keep the old settings
+        // (as happened when root motion stopped being baked: walk, run and sneak kept walking ahead
+        // of the character and snapping back every step).
+        public override uint GetVersion() => 2;
+
         void OnPreprocessModel()
         {
             if (!IsSourceFbx(assetPath)) return;
