@@ -43,6 +43,8 @@ namespace Hollowstring
         bool wasAirborne;
         Vector2 localMove;
         float rollClipLength;
+        float vaultClipLength;
+        ClimbController climb;
         float aimWalkReferenceSpeed;
         bool hasAimLayer;
         static readonly int AimStateId = Animator.StringToHash("Aim");
@@ -61,6 +63,10 @@ namespace Hollowstring
         static readonly int ClimbSpeedId = Animator.StringToHash("ClimbSpeed");
         static readonly int RunReferenceId = Animator.StringToHash("RunReferenceSpeed");
         static readonly int RollingId = Animator.StringToHash("Rolling");
+        static readonly int OnLadderId = Animator.StringToHash("OnLadder");
+        static readonly int OnRopeId = Animator.StringToHash("OnRope");
+        static readonly int VaultingId = Animator.StringToHash("Vaulting");
+        static readonly int VaultSpeedId = Animator.StringToHash("VaultSpeed");
         static readonly int RollSpeedId = Animator.StringToHash("RollSpeed");
         static readonly int LandingId = Animator.StringToHash("Landing");
         static readonly int MoveXId = Animator.StringToHash("MoveX");
@@ -80,6 +86,7 @@ namespace Hollowstring
         {
             move = movement;
             health = movement.GetComponent<Health>();
+            climb = movement.GetComponent<ClimbController>();
             CacheParameters();
         }
 
@@ -103,6 +110,10 @@ namespace Hollowstring
                 ? animator.runtimeAnimatorController.animationClips.FirstOrDefault(c => c != null && c.name == "Roll")
                 : null;
             rollClipLength = rollClip != null ? rollClip.length : 0f;
+            var vaultClip = animator.runtimeAnimatorController != null
+                ? animator.runtimeAnimatorController.animationClips.FirstOrDefault(c => c != null && c.name == "Vault")
+                : null;
+            vaultClipLength = vaultClip != null ? vaultClip.length : 0f;
 
             hasAimLayer = animator.isHuman && animator.layerCount > 1;
             if (hasAimLayer)
@@ -126,6 +137,8 @@ namespace Hollowstring
             if (!hasAimLayer || move == null || !animator.enabled) return;
             var cam = move.ViewCamera;
             if (cam == null) return;
+            // The controller can vanish while the editor rebuilds the character mid-play.
+            if (animator.runtimeAnimatorController == null || !animator.isInitialized) return;
 
             // Follow the aim layer's own blend, so the chest only turns as far as the arm has come up.
             float aimWeight = AimPoseWeight();
@@ -194,7 +207,8 @@ namespace Hollowstring
             airTime = airborne ? airTime + dt : 0f;
 
             // Vaults keep their running pose rather than snapping to idle mid-leap.
-            bool onWall = move.State == MovementState.Climbing || move.State == MovementState.Hanging;
+            bool onWall = move.State == MovementState.Climbing || move.State == MovementState.Hanging ||
+                          move.State == MovementState.Ladder || move.State == MovementState.Rope;
             float targetSpeed = onWall || GameManager.PlayerIsDead ? 0f : move.HorizontalSpeed;
             blendSpeed = Mathf.Lerp(blendSpeed, targetSpeed, 1f - Mathf.Exp(-speedSmoothing * dt));
             if (blendSpeed < 0.01f) blendSpeed = 0f;
@@ -208,6 +222,13 @@ namespace Hollowstring
             SetBool(AimingId, move.AimMode);
             SetBool(ClimbingId, move.State == MovementState.Climbing);
             SetBool(HangingId, move.State == MovementState.Hanging);
+            SetBool(OnLadderId, move.State == MovementState.Ladder);
+            SetBool(OnRopeId, move.State == MovementState.Rope);
+
+            // Vault: the whole clip over the vault's length. Mantles keep the climb-free running pose.
+            bool vaulting = move.State == MovementState.Vaulting && climb != null && climb.IsVault;
+            SetBool(VaultingId, vaulting);
+            if (vaulting && vaultClipLength > 0f) SetFloat(VaultSpeedId, vaultClipLength / Mathf.Max(0.1f, climb.ScriptedMoveDuration));
 
             // Roll: play the whole dive clip over the roll's length.
             SetBool(RollingId, move.IsRolling);

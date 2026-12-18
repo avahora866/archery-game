@@ -57,6 +57,7 @@ Walk over a stuck standard arrow to pick it back up.
 - **Keep:** the relic (the objective) is on the roof. To get up, climb the vines on the north face or mantle the crate steps on the east side.
 - **Guards:** three patrol (one in the courtyard, one outside the south wall, one around the keep), plus the tower archer.
 - **Tall grass:** crouch in it to become very hard to see.
+- **Ladders and ropes:** walk into one (or jump into a rope) to grab it; push forward to climb and you step off at the top. There's a practice scaffold with both just west of the range's 40 m line, a ladder up the keep's south wall, and a rope up the north-west tower. Crouch lets go; jump leaps off.
 
 Colour key: brown = climbable, green = vines (also climbable), grey = stone. You can't climb stone, but you can still grab its ledges and pull yourself up.
 
@@ -85,7 +86,7 @@ All scripts are in `Archery/Assets/Hollowstring/Scripts/`:
 
 | Design doc | Script | Notes |
 | --- | --- | --- |
-| `PlayerMovement` | `Player/PlayerMovement.cs` | CharacterController with walk, sprint, crouch toggle, jump, fall damage and footstep noise. Its state enum is Grounded, Crouching, Airborne, Climbing, Hanging and Vaulting. |
+| `PlayerMovement` | `Player/PlayerMovement.cs` | CharacterController with walk, sprint, crouch toggle, jump, fall damage and footstep noise. Its state enum is Grounded, Crouching, Airborne, Climbing, Hanging, Vaulting, Ladder and Rope. |
 | `ClimbController` | `Player/ClimbController.cs` | Raycast climbing on `Climbable` surfaces, ledge grab, shimmy (round inside and outside corners), pull-up, vault and mantle. Optional climbing stamina (toggle with F2). |
 | `BowController` | `Player/BowController.cs` | Draw timer, charge, 1/2/3-arrow multishot (spread 0.5°/3°/6°, draw 0.8/1.0/1.2 s, damage 100/80/70%), sway after holding at full draw, and spread penalties for moving, being airborne or being hurt. |
 | `Arrow` | `Combat/Arrow.cs` | Rigidbody flight with a swept raycast each physics step (a reliable form of continuous collision detection for thin, fast objects). Arrows rotate to face their velocity, stick on impact, deal damage and apply effects, and make noise when they miss. |

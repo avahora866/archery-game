@@ -63,7 +63,9 @@ namespace Hollowstring
             switch (move.State)
             {
                 case MovementState.Crouching: v *= crouchMultiplier; break;
-                case MovementState.Climbing: v *= climbingMultiplier; break;
+                case MovementState.Climbing:
+                case MovementState.Ladder:
+                case MovementState.Rope: v *= climbingMultiplier; break;
                 case MovementState.Hanging: v *= hangingMultiplier; break;
             }
 

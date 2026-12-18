@@ -9,7 +9,9 @@ namespace Hollowstring
         Airborne,
         Climbing,
         Hanging,
-        Vaulting
+        Vaulting,
+        Ladder,
+        Rope
     }
 
     /// <summary>
@@ -73,7 +75,8 @@ namespace Hollowstring
         public float HorizontalSpeed => new Vector3(Velocity.x, 0f, Velocity.z).magnitude;
         public bool IsGrounded => State == MovementState.Grounded || State == MovementState.Crouching;
         public bool CanAim => (IsGrounded || State == MovementState.Airborne) && !IsRolling;
-        public bool IsClimbing => State == MovementState.Climbing || State == MovementState.Hanging || State == MovementState.Vaulting;
+        public bool IsClimbing => State == MovementState.Climbing || State == MovementState.Hanging || State == MovementState.Vaulting ||
+                                  State == MovementState.Ladder || State == MovementState.Rope;
         public CharacterController Controller => controller;
         public Vector3 CameraPivot => transform.position + Vector3.up * (visualHeight - 0.25f);
 
@@ -98,6 +101,8 @@ namespace Hollowstring
         float lastGroundedTime = -1f;
         float jumpBufferedUntil = -1f;
         bool jumpedSinceGrounded;
+        float jumpTime = -1f;
+        float takeoffY;
         Vector3 rollDirection;
         float rollTimer;
         float rollReadyAt;
@@ -163,6 +168,9 @@ namespace Hollowstring
             Vector2 m = Vector2.ClampMagnitude(input.Move, 1f);
             Vector3 inputDir = Quaternion.Euler(0f, cam.Yaw, 0f) * new Vector3(m.x, 0f, m.y);
 
+            // Walking into a ladder or rope grabs it.
+            if (grounded && climb.TryGrabLine(inputDir, false)) return;
+
             if (input.RollPressed && grounded && Time.time >= rollReadyAt)
             {
                 StartRoll(inputDir);
@@ -209,6 +217,8 @@ namespace Hollowstring
                     verticalVelocity = Mathf.Sqrt(2f * jumpHeight * -gravity);
                     grounded = false;
                     jumpedSinceGrounded = true;
+                    jumpTime = Time.time;
+                    takeoffY = transform.position.y;
                     EnterAirborne();
                 }
             }
@@ -233,6 +243,8 @@ namespace Hollowstring
             {
                 if (State != MovementState.Airborne) EnterAirborne();
                 airPeakY = Mathf.Max(airPeakY, transform.position.y);
+                if (climb.TryGrabLine(inputDir, true)) return;
+                if (jumpedSinceGrounded && climb.TryAirVault(inputDir, takeoffY, Time.time - jumpTime)) return;
                 if (climb.TryAirGrab(inputDir)) return;
             }
 
@@ -410,13 +422,15 @@ namespace Hollowstring
 
         public void SetState(MovementState state)
         {
-            if ((state == MovementState.Climbing || state == MovementState.Hanging) && IsCrouching)
+            bool holdingOn = state == MovementState.Climbing || state == MovementState.Hanging ||
+                             state == MovementState.Ladder || state == MovementState.Rope;
+            if (holdingOn && IsCrouching)
             {
                 IsCrouching = false;
                 controller.height = standHeight;
                 controller.center = new Vector3(0f, standHeight * 0.5f, 0f);
             }
-            if (state == MovementState.Climbing || state == MovementState.Hanging || state == MovementState.Vaulting)
+            if (holdingOn || state == MovementState.Vaulting)
             {
                 horizontalVelocity = Vector3.zero;
                 verticalVelocity = 0f;

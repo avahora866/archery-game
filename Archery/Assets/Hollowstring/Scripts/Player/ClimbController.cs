@@ -33,12 +33,23 @@ namespace Hollowstring
         public float vaultDuration = 0.45f;
         public float mantleDuration = 0.6f;
         public float autoVaultDistance = 0.45f;
+        [Tooltip("How far ahead a jump looks for something to vault, per m/s of speed, on top of the 1 m reach from standing.")]
+        public float jumpVaultReachPerSpeed = 0.35f;
+        [Tooltip("Seconds after a jump during which running into a low wall still vaults it.")]
+        public float airVaultWindow = 0.5f;
 
         [Header("Stamina cost (per second, or per action)")]
         public float climbDrain = 0.06f;
         public float hangDrain = 0.035f;
         public float jumpOffCost = 0.1f;
         public float regrabCooldown = 0.35f;
+
+        [Header("Ladders and ropes")]
+        public float ladderClimbSpeed = 2.2f;
+        public float ropeClimbSpeed = 1.5f;
+        [Tooltip("How close (m, sideways) the character must be to a ladder or rope to grab it.")]
+        public float lineGrabRadius = 0.75f;
+        public float ropeTurnSpeed = 120f;
 
         struct Ledge
         {
@@ -56,6 +67,11 @@ namespace Hollowstring
         Ledge currentLedge;
         float stateTime;
         float cooldownUntil;
+        ClimbLine line;
+        Vector3 lineFacing;
+
+        const float LadderStandOff = 0.4f;
+        const float RopeStandOff = 0.28f;
 
         // Scripted moves (pull-up, vault, mantle) follow a quadratic Bezier curve.
         Vector3 moveStart, moveControl, moveEnd;
@@ -84,7 +100,9 @@ namespace Hollowstring
             if (Time.time < cooldownUntil) return false;
             Vector3 dir = inputDir.sqrMagnitude > 0.01f ? Flat(inputDir) : Flat(transform.forward);
 
-            if (TryVaultOrMantle(dir, 0.6f)) return true;
+            // Moving fast, a jump pressed a step or two early still vaults: the reach grows with speed.
+            float reach = 1.0f + move.HorizontalSpeed * jumpVaultReachPerSpeed;
+            if (TryVaultOrMantle(dir, reach)) return true;
 
             if (ProbeWall(transform.position, chestHeight, dir, wallProbeDistance, true, out RaycastHit hit) &&
                 Vector3.Dot(dir, -Flat(hit.normal)) > 0.5f)
@@ -100,6 +118,21 @@ namespace Hollowstring
             if (Time.time < cooldownUntil || inputDir.sqrMagnitude < 0.01f) return false;
             return TryVaultOrMantle(Flat(inputDir), autoVaultDistance);
         }
+
+        /// <summary>
+        /// Shortly after a jump, a low wall coming up ahead is vaulted instead of being hopped or
+        /// bumped into. Heights are measured from the ground the jump left from.
+        /// </summary>
+        public bool TryAirVault(Vector3 inputDir, float takeoffY, float timeSinceJump)
+        {
+            if (Time.time < cooldownUntil || inputDir.sqrMagnitude < 0.01f || timeSinceJump > airVaultWindow) return false;
+            return TryVaultOrMantle(Flat(inputDir), 0.5f, takeoffY);
+        }
+
+        /// <summary>Length of the vault or mantle in progress, for fitting its animation.</summary>
+        public float ScriptedMoveDuration => moveDuration;
+        /// <summary>True during a vault (over the top), false during a mantle (up onto it).</summary>
+        public bool IsVault { get; private set; }
 
         public bool TryAirGrab(Vector3 inputDir)
         {
@@ -131,7 +164,153 @@ namespace Hollowstring
                 case MovementState.Climbing: TickClimbing(dt); break;
                 case MovementState.Hanging: TickHanging(dt); break;
                 case MovementState.Vaulting: TickScriptedMove(dt); break;
+                case MovementState.Ladder:
+                case MovementState.Rope: TickLine(dt); break;
             }
+        }
+
+        // ---------------------------------------------------------------- ladders and ropes
+
+        /// <summary>
+        /// Grab a ladder or rope: on the ground by walking into it, in the air by passing close to it.
+        /// </summary>
+        public bool TryGrabLine(Vector3 inputDir, bool airborne)
+        {
+            if (Time.time < cooldownUntil || ClimbLine.All.Count == 0) return false;
+            Vector3 feet = transform.position;
+            Vector3 dir = Flat(inputDir);
+
+            foreach (var l in ClimbLine.All)
+            {
+                float maxFeet = MaxFeet(l);
+
+                // Standing at the top of a ladder and walking off the edge onto it: climb down.
+                if (!airborne && l.kind == ClimbLine.Kind.Ladder && Mathf.Abs(feet.y - l.topY) < 0.35f)
+                {
+                    Vector3 fromLine = feet - l.bottom;
+                    fromLine.y = 0f;
+                    Vector3 ladderFace = Flat(l.facing);
+                    if (fromLine.magnitude < 1.1f && Vector3.Dot(fromLine, ladderFace) > 0f && Vector3.Dot(dir, -ladderFace) > 0.6f)
+                    {
+                        line = l;
+                        lineFacing = ladderFace;
+                        move.SetState(MovementState.Ladder);
+                        PlaceOnLine(maxFeet);
+                        transform.rotation = Quaternion.LookRotation(lineFacing);
+                        stateTime = 0f;
+                        DebugStatus = "Ladder";
+                        return true;
+                    }
+                }
+
+                if (feet.y < l.bottom.y - 0.6f || feet.y > maxFeet + 0.2f) continue;
+                Vector3 toLine = l.bottom - feet;
+                toLine.y = 0f;
+                if (toLine.magnitude > lineGrabRadius) continue;
+
+                Vector3 face;
+                if (l.kind == ClimbLine.Kind.Ladder)
+                {
+                    face = Flat(l.facing);
+                    // Only from the climbing side, and on the ground only when walking into it.
+                    if (Vector3.Dot(-toLine, face) > 0.15f) continue;
+                    if (!airborne && Vector3.Dot(dir, face) < 0.5f) continue;
+                }
+                else
+                {
+                    face = toLine.sqrMagnitude > 0.01f ? Flat(toLine) : Flat(transform.forward);
+                    if (!airborne && (dir == Vector3.zero || Vector3.Dot(dir, face) < 0.6f)) continue;
+                }
+
+                line = l;
+                lineFacing = face;
+                move.SetState(l.kind == ClimbLine.Kind.Ladder ? MovementState.Ladder : MovementState.Rope);
+                PlaceOnLine(Mathf.Clamp(feet.y, l.bottom.y, maxFeet));
+                transform.rotation = Quaternion.LookRotation(lineFacing);
+                stateTime = 0f;
+                DebugStatus = l.kind == ClimbLine.Kind.Ladder ? "Ladder" : "Rope";
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>The ladder or rope being climbed, if any.</summary>
+        public ClimbLine CurrentLine => move.State == MovementState.Ladder || move.State == MovementState.Rope ? line : null;
+
+        // Hands reach about 1.8 m above the feet: on a ladder the feet stop a rung below the top,
+        // on a rope with the hands just under the knot.
+        static float MaxFeet(ClimbLine l) => l.topY - (l.kind == ClimbLine.Kind.Ladder ? 1.0f : 1.6f);
+
+        void PlaceOnLine(float feetY)
+        {
+            float standOff = line.kind == ClimbLine.Kind.Ladder ? LadderStandOff : RopeStandOff;
+            Vector3 axis = new Vector3(line.bottom.x, feetY, line.bottom.z);
+            move.SetPosition(axis - lineFacing * standOff);
+        }
+
+        void TickLine(float dt)
+        {
+            if (line == null || !line.isActiveAndEnabled) { LetGoOfLine(Vector3.zero); return; }
+            bool ladder = line.kind == ClimbLine.Kind.Ladder;
+            Vector2 m = input.Move;
+
+            if (input.JumpPressed)
+            {
+                // Off a ladder backwards; off a rope forwards, or backwards when pulling back.
+                Vector3 away = ladder || m.y < -0.1f ? -lineFacing : lineFacing;
+                move.ConsumeStamina(jumpOffCost);
+                transform.rotation = Quaternion.LookRotation(away);
+                move.LaunchAirborne(away * 3.5f + Vector3.up * 4f);
+                cooldownUntil = Time.time + regrabCooldown;
+                line = null;
+                DebugStatus = "";
+                return;
+            }
+            if (input.CrouchPressed) { LetGoOfLine(ladder ? -lineFacing * 0.5f : Vector3.zero); return; }
+            if (move.ConsumeStamina(climbDrain * dt)) { LetGoOfLine(ladder ? -lineFacing * 0.5f : Vector3.zero); return; }
+
+            // On a rope, left and right walk round it.
+            if (!ladder && Mathf.Abs(m.x) > 0.1f)
+                lineFacing = Quaternion.AngleAxis(-m.x * ropeTurnSpeed * dt, Vector3.up) * lineFacing;
+
+            float feetY = transform.position.y;
+            float maxFeet = MaxFeet(line);
+            float speed = ladder ? ladderClimbSpeed : ropeClimbSpeed;
+
+            if (m.y > 0.1f && line.hasTopExit && feetY >= Mathf.Min(maxFeet, line.topExit.y - 1.2f) - 0.01f &&
+                move.IsSpaceFree(line.topExit, move.standHeight))
+            {
+                // Step or pull up onto what the line leads to.
+                Vector3 exit = line.topExit;
+                Vector3 control = new Vector3(transform.position.x, exit.y + 0.5f, transform.position.z);
+                Vector3 exitFacing = Flat(exit - transform.position);
+                line = null;
+                IsVault = false;
+                StartScriptedMove(exit, control, pullUpDuration, false, exitFacing == Vector3.zero ? lineFacing : exitFacing, Vector3.zero);
+                DebugStatus = "Climbing off";
+                return;
+            }
+
+            if (m.y < -0.1f && feetY <= line.bottom.y + 0.02f &&
+                Physics.Raycast(transform.position + Vector3.up * 0.1f, Vector3.down, 0.35f, Mask, QueryTriggerInteraction.Ignore))
+            {
+                move.FinishClimbMove(false, Vector3.zero);
+                line = null;
+                DebugStatus = "";
+                return;
+            }
+
+            feetY = Mathf.Clamp(feetY + m.y * speed * dt, line.bottom.y, maxFeet);
+            PlaceOnLine(feetY);
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(lineFacing), 1f - Mathf.Exp(-15f * dt));
+        }
+
+        void LetGoOfLine(Vector3 push)
+        {
+            move.LaunchAirborne(push);
+            cooldownUntil = Time.time + regrabCooldown;
+            line = null;
+            DebugStatus = "";
         }
 
         // ---------------------------------------------------------------- climbing
@@ -431,10 +610,12 @@ namespace Hollowstring
 
         // ---------------------------------------------------------------- vault and mantle
 
-        bool TryVaultOrMantle(Vector3 dir, float maxDistance)
+        bool TryVaultOrMantle(Vector3 dir, float maxDistance, float? groundY = null)
         {
             if (dir == Vector3.zero) return false;
             Vector3 feet = transform.position;
+            Vector3 start = feet;
+            if (groundY.HasValue) feet.y = groundY.Value;
 
             if (!Physics.Raycast(feet + Vector3.up * 0.3f, dir, out RaycastHit low, Radius + maxDistance, Mask, QueryTriggerInteraction.Ignore))
                 return false;
@@ -482,15 +663,21 @@ namespace Hollowstring
 
                 if (move.IsSpaceFree(land, move.standHeight))
                 {
-                    Vector3 control = Vector3.Lerp(feet, land, 0.5f);
+                    Vector3 control = Vector3.Lerp(start, land, 0.5f);
                     control.y = topHit.point.y + 0.6f;
-                    StartScriptedMove(land, control, vaultDuration, false, forward, forward * exitSpeed);
+                    // Started further back, the vault takes longer so it doesn't rocket over.
+                    float across = Vector3.Distance(new Vector3(start.x, 0f, start.z), new Vector3(land.x, 0f, land.z));
+                    float duration = vaultDuration * Mathf.Max(1f, across / 2.2f);
+                    IsVault = true;
+                    StartScriptedMove(land, control, duration, false, forward, forward * exitSpeed);
                     NoiseSystem.Emit(feet, 1.5f, NoiseKind.Footstep, gameObject);
                     DebugStatus = "Vault";
                     return true;
                 }
             }
 
+            // Mantling (climbing up onto it) only from close by.
+            if (low.distance - Radius > 0.6f) return false;
             Vector3 stand = low.point + forward * (Radius + 0.15f);
             if (!Physics.Raycast(stand + Vector3.up * (height + 0.3f), Vector3.down, out RaycastHit standHit, 0.6f, Mask, QueryTriggerInteraction.Ignore)
                 || standHit.normal.y < 0.7f)
@@ -505,8 +692,9 @@ namespace Hollowstring
             }
 
             Vector3 mantleControl = new Vector3(feet.x, stand.y + 0.4f, feet.z) + forward * 0.1f;
-            float duration = Mathf.Lerp(0.35f, mantleDuration, height / maxMantleHeight);
-            StartScriptedMove(stand, mantleControl, duration, crouch, forward, Vector3.zero);
+            float mantleTime = Mathf.Lerp(0.35f, mantleDuration, height / maxMantleHeight);
+            IsVault = false;
+            StartScriptedMove(stand, mantleControl, mantleTime, crouch, forward, Vector3.zero);
             DebugStatus = "Mantle";
             return true;
         }

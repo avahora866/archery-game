@@ -24,7 +24,7 @@ namespace Hollowstring.EditorTools
         const string ResourcesFolder = "Assets/Hollowstring/Resources";
         public const string PrefabPath = ResourcesFolder + "/MixamoCharacter.prefab";
 
-        enum Slot { None, Character, Idle, Walk, Run, CrouchIdle, CrouchWalk, Jump, Fall, Land, Climb, Hang, Aim, Roll,
+        enum Slot { None, Character, Idle, Walk, Run, CrouchIdle, CrouchWalk, Jump, Fall, Land, Climb, Hang, Aim, Roll, Vault, Ladder, Rope,
                     AimWalkForward, AimWalkBack, AimWalkLeft, AimWalkRight }
 
         static readonly Dictionary<string, Slot> FileNames = new Dictionary<string, Slot>
@@ -48,6 +48,9 @@ namespace Hollowstring.EditorTools
             { "standingaimwalkleft", Slot.AimWalkLeft }, { "standingaimwalkright", Slot.AimWalkRight },
             { "standingdiveforward", Slot.Roll }, { "roll", Slot.Roll }, { "diveroll", Slot.Roll },
             { "fallaloop", Slot.Fall },
+            { "climbingladder", Slot.Ladder }, { "ladder", Slot.Ladder }, { "ladderclimb", Slot.Ladder },
+            { "climbingarope", Slot.Rope }, { "climbingrope", Slot.Rope }, { "rope", Slot.Rope }, { "ropeclimb", Slot.Rope },
+            { "vault", Slot.Vault }, { "jumpover", Slot.Vault }, { "runningjump", Slot.Vault },
             { "land", Slot.Land }, { "landing", Slot.Land },
             { "fallalandtostandingidle01", Slot.Land }, { "fallalandtostandingidle02", Slot.Land },
         };
@@ -88,9 +91,11 @@ namespace Hollowstring.EditorTools
             { "jump", (0.33f, 0.72f) },
         };
 
+        static readonly HashSet<Slot> Climbing = new HashSet<Slot> { Slot.Climb, Slot.Ladder, Slot.Rope };
+
         static readonly HashSet<Slot> Looping = new HashSet<Slot>
         {
-            Slot.Idle, Slot.Walk, Slot.Run, Slot.CrouchIdle, Slot.CrouchWalk, Slot.Fall, Slot.Climb, Slot.Hang, Slot.Aim,
+            Slot.Idle, Slot.Walk, Slot.Run, Slot.CrouchIdle, Slot.CrouchWalk, Slot.Fall, Slot.Climb, Slot.Hang, Slot.Aim, Slot.Ladder, Slot.Rope,
             Slot.AimWalkForward, Slot.AimWalkBack, Slot.AimWalkLeft, Slot.AimWalkRight
         };
 
@@ -109,7 +114,7 @@ namespace Hollowstring.EditorTools
         // the import settings below change, or clips already in the folder keep the old settings
         // (as happened when root motion stopped being baked: walk, run and sneak kept walking ahead
         // of the character and snapping back every step).
-        public override uint GetVersion() => 5;
+        public override uint GetVersion() => 7;
 
         void OnPreprocessModel()
         {
@@ -153,7 +158,9 @@ namespace Hollowstring.EditorTools
                 // pack downloads) from walking away from the character and snapping back each loop.
                 clip.lockRootRotation = true;
                 clip.keepOriginalOrientation = true;
-                clip.lockRootHeightY = true;
+                // Climbing clips rise as they play; that height comes from the controller instead, so
+                // it isn't baked in (it would climb above the hands and snap back down each loop).
+                clip.lockRootHeightY = !Climbing.Contains(slot);
                 clip.keepOriginalPositionY = true;
                 clip.lockRootPositionXZ = false;
             }
@@ -286,6 +293,10 @@ namespace Hollowstring.EditorTools
             controller.AddParameter("Rolling", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Landing", AnimatorControllerParameterType.Bool);
             controller.AddParameter("RollSpeed", AnimatorControllerParameterType.Float);
+            controller.AddParameter("Vaulting", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("OnLadder", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("OnRope", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("VaultSpeed", AnimatorControllerParameterType.Float);
             controller.AddParameter("MoveX", AnimatorControllerParameterType.Float);
             controller.AddParameter("MoveZ", AnimatorControllerParameterType.Float);
             controller.AddParameter("AimMotionSpeed", AnimatorControllerParameterType.Float);
@@ -297,7 +308,7 @@ namespace Hollowstring.EditorTools
             var parameters = controller.parameters;
             foreach (var p in parameters)
             {
-                if (p.name == "MotionSpeed" || p.name == "RollSpeed" || p.name == "AimMotionSpeed") p.defaultFloat = 1f;
+                if (p.name == "MotionSpeed" || p.name == "RollSpeed" || p.name == "VaultSpeed" || p.name == "AimMotionSpeed") p.defaultFloat = 1f;
                 if (p.name == RunReferenceParameter) p.defaultFloat = runThreshold;
                 if (p.name == AimWalkReferenceParameter) p.defaultFloat = aimWalkSpeed;
                 if (p.name == "Grounded") p.defaultBool = true;
@@ -343,12 +354,20 @@ namespace Hollowstring.EditorTools
             AnimatorState climb = AddClipState(sm, "Climb", Get(Slot.Climb));
             AnimatorState hang = AddClipState(sm, "Hang", Get(Slot.Hang, Slot.Climb));
             if (climb != null) { climb.speedParameter = "ClimbSpeed"; climb.speedParameterActive = true; }
+            // Ladders and ropes: their own clips, or the wall climb in their place. Play while moving.
+            AnimatorState ladder = AddClipState(sm, "Ladder", Get(Slot.Ladder, Slot.Climb));
+            AnimatorState rope = AddClipState(sm, "Rope", Get(Slot.Rope, Slot.Ladder, Slot.Climb));
+            foreach (var s in new[] { ladder, rope })
+                if (s != null) { s.speedParameter = "ClimbSpeed"; s.speedParameterActive = true; }
             // A dedicated hang clip is an idle loop and plays normally; the climb clip stood in for it pauses.
             if (hang != null && !clips.ContainsKey(Slot.Hang)) { hang.speedParameter = "ClimbSpeed"; hang.speedParameterActive = true; }
 
             // Roll: the dive clip, sped up or slowed to fit the roll's length (RollSpeed).
             AnimatorState roll = AddClipState(sm, "Roll", Get(Slot.Roll));
             if (roll != null) { roll.speedParameter = "RollSpeed"; roll.speedParameterActive = true; }
+            // Vault: played over the vault's length (VaultSpeed). Without a clip the running pose carries over.
+            AnimatorState vault = AddClipState(sm, "Vault", Get(Slot.Vault));
+            if (vault != null) { vault.speedParameter = "VaultSpeed"; vault.speedParameterActive = true; }
             // Landing from a long fall: the start of the land-to-idle clip, cut short by CharacterAnimator.
             AnimatorState land = AddClipState(sm, "Land", Get(Slot.Land));
 
@@ -374,11 +393,14 @@ namespace Hollowstring.EditorTools
             // Any State transitions with mutually exclusive conditions, in priority order.
             const AnimatorConditionMode T = AnimatorConditionMode.If, F = AnimatorConditionMode.IfNot;
             if (climb != null) AnyTo(sm, climb, (T, "Climbing"));
+            if (ladder != null) AnyTo(sm, ladder, (T, "OnLadder"));
+            if (rope != null) AnyTo(sm, rope, (T, "OnRope"));
             if (hang != null) AnyTo(sm, hang, (T, "Hanging"));
             if (roll != null) AnyTo(sm, roll, (T, "Rolling"), (F, "Climbing"), (F, "Hanging"));
+            if (vault != null) AnyTo(sm, vault, (T, "Vaulting"));
             if (jump != null) AnyTo(sm, jump, (T, "Jump"), (F, "Climbing"), (F, "Hanging"), (F, "Rolling"));
             if (fall != null) AnyTo(sm, fall, (T, "FreeFall"), (F, "Climbing"), (F, "Hanging"), (F, "Rolling"));
-            var grounded = new List<(AnimatorConditionMode, string)> { (T, "Grounded"), (F, "Jump"), (F, "FreeFall"), (F, "Climbing"), (F, "Hanging"), (F, "Rolling") };
+            var grounded = new List<(AnimatorConditionMode, string)> { (T, "Grounded"), (F, "Jump"), (F, "FreeFall"), (F, "Climbing"), (F, "Hanging"), (F, "Rolling"), (F, "Vaulting"), (F, "OnLadder"), (F, "OnRope") };
             (AnimatorConditionMode, string)[] With(params (AnimatorConditionMode, string)[] more) => grounded.Concat(more).ToArray();
             if (land != null) AnyTo(sm, land, With((T, "Landing"), (F, "Crouch")));
             if (land != null) grounded.Add((F, "Landing"));

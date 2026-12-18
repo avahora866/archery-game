@@ -163,6 +163,12 @@ namespace Hollowstring
                     pivotBow.gameObject.SetActive(false);
                     nocked.gameObject.SetActive(false);
                     bow.nockedArrow = null;
+
+                    // An arrow on the string between the hands while drawing; shots leave from its tip.
+                    var handMuzzle = new GameObject("Hand Muzzle").transform;
+                    handMuzzle.SetParent(go.transform, false);
+                    go.AddComponent<HandNockedArrow>().Init(bow, animator, handBow, handMuzzle);
+                    bow.muzzle = handMuzzle;
                 }
                 else
                 {

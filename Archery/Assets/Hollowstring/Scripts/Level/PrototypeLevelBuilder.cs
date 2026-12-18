@@ -42,6 +42,8 @@ namespace Hollowstring
         static readonly Color StrawColor = new Color(0.86f, 0.76f, 0.46f);
         static readonly Color TargetHeadColor = new Color(0.85f, 0.30f, 0.25f);
         static readonly Color MarkerColor = new Color(0.90f, 0.90f, 0.85f);
+        static readonly Color LadderColor = new Color(0.52f, 0.36f, 0.20f);
+        static readonly Color RopeColor = new Color(0.78f, 0.68f, 0.48f);
 
         public static LevelInfo Build()
         {
@@ -102,6 +104,17 @@ namespace Hollowstring
             mt.pointB = new Vector3(-36f, 0f, firingLine + 39f);
             mt.speed = 3f;
             Box(range, "Rail", new Vector3(-39.5f, 0.05f, firingLine + 39f), new Vector3(8f, 0.1f, 0.2f), DarkStoneColor, false, false);
+
+            // A practice scaffold beside the spawn: a ladder up its west side, a rope from a beam on its east.
+            var scaffold = new GameObject("Practice Scaffold").transform;
+            scaffold.SetParent(range);
+            Box(scaffold, "Platform", new Vector3(-35f, 3.8f, -68f), new Vector3(3f, 0.4f, 3f), CrateColor);
+            foreach (var corner in new[] { new Vector2(-36.4f, -69.4f), new Vector2(-33.6f, -69.4f), new Vector2(-36.4f, -66.6f), new Vector2(-33.6f, -66.6f) })
+                Box(scaffold, "Post", new Vector3(corner.x, 1.8f, corner.y), new Vector3(0.2f, 3.6f, 0.2f), LadderColor);
+            Box(scaffold, "Rope Post", new Vector3(-33.35f, 3.6f, -69.2f), new Vector3(0.2f, 7.2f, 0.2f), LadderColor);
+            Box(scaffold, "Rope Beam", new Vector3(-32.6f, 7.1f, -69.2f), new Vector3(1.7f, 0.2f, 0.2f), LadderColor);
+            Ladder(scaffold, "Ladder", new Vector3(-36.55f, 0f, -68f), Vector3.right, 4f, new Vector3(-35.6f, 4f, -68f));
+            Rope(scaffold, "Rope", new Vector3(-32.1f, 7f, -69.2f), 0f, new Vector3(-34.2f, 4f, -68.2f));
         }
 
         static void BuildCliff(Transform root)
@@ -153,6 +166,13 @@ namespace Hollowstring
             Box(c, "Crate C", new Vector3(20f, 0.6f, 8f), Vector3.one * 1.2f, CrateColor);
             Box(c, "Crate D", new Vector3(30f, 0.6f, 36f), Vector3.one * 1.2f, CrateColor);
             Box(c, "Crate E", new Vector3(39f, 0.6f, 21f), new Vector3(1.2f, 1.2f, 2.4f), CrateColor);
+
+            // A ladder up the keep's south face to the roof: quick, but in the keep guard's sight.
+            Ladder(c, "Keep Ladder", new Vector3(21f, 0f, 21.45f), Vector3.forward, 5f, new Vector3(21f, 5f, 22.4f));
+            // A rope hanging from a beam outside the north-west tower, up behind the tower archer.
+            Box(c, "Tower Rope Post", new Vector3(2.75f, 11f, 42.2f), new Vector3(0.2f, 2f, 0.2f), LadderColor);
+            Box(c, "Tower Rope Beam", new Vector3(1.8f, 11.9f, 42.2f), new Vector3(2.1f, 0.2f, 0.2f), LadderColor);
+            Rope(c, "Tower Rope", new Vector3(1.1f, 11.8f, 42.2f), 0f, new Vector3(3.8f, 10f, 40.2f));
 
             BuildObjective(c, new Vector3(25f, 5.9f, 26f));
 
@@ -269,6 +289,63 @@ namespace Hollowstring
                 blade.transform.rotation = Quaternion.Euler(((float)rng.NextDouble() - 0.5f) * 20f, (float)rng.NextDouble() * 90f, ((float)rng.NextDouble() - 0.5f) * 20f);
                 blade.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
+        }
+
+        /// <summary>
+        /// A ladder standing at baseCenter (on the ground, in the ladder's plane), climbed facing
+        /// along `facing`, `height` tall, with a step-off point at the top. Visual only: no colliders.
+        /// </summary>
+        static void Ladder(Transform parent, string name, Vector3 baseCenter, Vector3 facing, float height, Vector3 topExit)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.SetPositionAndRotation(baseCenter, Quaternion.LookRotation(facing));
+            float rise = height + 0.9f; // rails stick up past the top as a handhold
+            foreach (float side in new[] { -0.25f, 0.25f })
+            {
+                var rail = Box(go.transform, "Rail", Vector3.zero, new Vector3(0.07f, rise, 0.07f), LadderColor, false, false);
+                rail.transform.localPosition = new Vector3(side, rise / 2f, 0f);
+                rail.transform.localRotation = Quaternion.identity;
+            }
+            for (float y = 0.3f; y < height + 0.05f; y += 0.3f)
+            {
+                var rung = Box(go.transform, "Rung", Vector3.zero, new Vector3(0.5f, 0.05f, 0.05f), LadderColor, false, false);
+                rung.transform.localPosition = new Vector3(0f, y, 0f);
+                rung.transform.localRotation = Quaternion.identity;
+            }
+
+            var line = go.AddComponent<ClimbLine>();
+            line.kind = ClimbLine.Kind.Ladder;
+            line.bottom = baseCenter;
+            line.topY = baseCenter.y + height;
+            line.facing = facing.normalized;
+            line.hasTopExit = true;
+            line.topExit = topExit;
+        }
+
+        /// <summary>A rope hanging from `anchor` to a little above groundY, with a step-off point near the top.</summary>
+        static void Rope(Transform parent, string name, Vector3 anchor, float groundY, Vector3 topExit)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = anchor;
+            float bottomY = groundY + 0.4f;
+            float length = anchor.y - bottomY;
+            var cord = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cord.name = "Cord";
+            Object.DestroyImmediate(cord.GetComponent<Collider>());
+            cord.transform.SetParent(go.transform, false);
+            cord.transform.position = new Vector3(anchor.x, bottomY + length / 2f, anchor.z);
+            cord.transform.localScale = new Vector3(0.05f, length / 2f, 0.05f);
+            cord.GetComponent<Renderer>().sharedMaterial = MaterialLibrary.Get(RopeColor);
+            Box(go.transform, "Knot", new Vector3(anchor.x, bottomY, anchor.z), new Vector3(0.12f, 0.12f, 0.12f), RopeColor, false, false);
+
+            var line = go.AddComponent<ClimbLine>();
+            line.kind = ClimbLine.Kind.Rope;
+            line.bottom = new Vector3(anchor.x, groundY, anchor.z);
+            line.topY = anchor.y;
+            line.hasTopExit = true;
+            line.topExit = topExit;
         }
 
         public static GameObject Box(Transform parent, string name, Vector3 center, Vector3 size, Color color, bool climbable = false, bool collider = true)

@@ -288,7 +288,7 @@ namespace Hollowstring
                 const string padText =
                     "MOVE  Left stick   ·   Look  Right stick   ·   Sprint  click Left stick\n" +
                     "Crouch  B / Circle   ·   Jump / climb / mantle  A / Cross   ·   Roll  X / Square\n" +
-                    "While climbing: Left stick move · A jump off · B let go\n" +
+                    "Climbing a wall, ladder or rope: Left stick move · A jump off · B let go\n" +
                     "Hanging on a ledge: stick left/right shimmy · up or A pull up · down drop\n" +
                     "\n" +
                     "Aim + draw  hold LT / L2   ·   Release  RT / R2\n" +
@@ -304,7 +304,7 @@ namespace Hollowstring
             const string text =
                 "MOVE  WASD   ·   Sprint  Shift   ·   Crouch  Ctrl / C   ·   Roll  Alt / V\n" +
                 "Jump / climb / mantle  Space   (jump at brown walls to climb)\n" +
-                "While climbing: WASD move · Space jump off · Ctrl let go\n" +
+                "Climbing a wall, ladder or rope: WASD move · Space jump off · Ctrl let go\n" +
                 "Hanging on a ledge: A/D shimmy · W or Space pull up · S drop\n" +
                 "\n" +
                 "Aim + draw  hold Right mouse   ·   Release  Left mouse\n" +
