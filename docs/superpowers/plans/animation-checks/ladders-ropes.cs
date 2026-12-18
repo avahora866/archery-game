@@ -1,6 +1,6 @@
 // Ladders and ropes: walk into each one, climb to the top and step off onto what it leads to,
 // with the Ladder or Rope clip playing on the way, the body facing the ladder or rope, and the
-// clip rising about as fast as she does, and on ropes her hands on the rope; climb back down the scaffold ladder from its
+// clip rising about as fast as she does, her feet level with where she is (not floating), and on ropes her hands on the rope; climb back down the scaffold ladder from its
 // top; and grab the scaffold rope by jumping into it. Guards are switched off. Play mode; ~30 s.
 using UnityEngine;
 using UnityEditor;
@@ -48,7 +48,7 @@ internal class CommandScript : IRunCommand
 
         var sb = new StringBuilder();
         int index = -1, phase = 0; double t0 = 0; bool sawState = false, sawClip = false, jumped = false, released = false;
-        float worstFacing = 0f, paceSum = 0f, handSum = 0f; int paceCount = 0, handCount = 0;
+        float worstFacing = 0f, paceSum = 0f, handSum = 0f, footSum = 0f; int paceCount = 0, handCount = 0, footCount = 0;
         EditorApplication.CallbackFunction tick = null;
         tick = () =>
         {
@@ -73,7 +73,7 @@ internal class CommandScript : IRunCommand
                     player.transform.rotation = Quaternion.Euler(0f, c.yaw, 0f);
                 }
                 typeof(ThirdPersonCamera).GetProperty("Yaw").SetValue(cam, c.yaw);
-                sawState = sawClip = jumped = released = false; worstFacing = 0f; paceSum = 0f; paceCount = 0; handSum = 0f; handCount = 0; phase = 1; t0 = EditorApplication.timeSinceStartup;
+                sawState = sawClip = jumped = released = false; worstFacing = 0f; paceSum = 0f; paceCount = 0; handSum = 0f; handCount = 0; footSum = 0f; footCount = 0; phase = 1; t0 = EditorApplication.timeSinceStartup;
                 return;
             }
             var cs = cases[index];
@@ -106,6 +106,12 @@ internal class CommandScript : IRunCommand
                         handSum += d.magnitude; handCount++;
                     }
                 }
+                // Floating: how high her lower foot sits above where the game has her.
+                if (move.State == cs.expectState && !anim.IsInTransition(0))
+                {
+                    float lf = anim.GetBoneTransform(HumanBodyBones.LeftFoot).position.y, rf = anim.GetBoneTransform(HumanBodyBones.RightFoot).position.y;
+                    footSum += Mathf.Min(lf, rf) - player.transform.position.y; footCount++;
+                }
                 if (climb > 0.3f && move.State == cs.expectState && !anim.IsInTransition(0))
                 {
                     float clipRise = Mathf.Abs(playing.clip.averageSpeed.y) * anim.GetCurrentAnimatorStateInfo(0).speed * anim.GetCurrentAnimatorStateInfo(0).speedMultiplier;
@@ -119,9 +125,11 @@ internal class CommandScript : IRunCommand
             bool facingOk = worstFacing < 30f, paceOk = paceCount == 0 || (pace > 0.8f && pace < 1.25f);
             float hands = handCount > 0 ? handSum / handCount : 0f;
             bool handsOk = handCount == 0 || hands < 0.12f;
-            bool ok = sawState && sawClip && endOk && facingOk && paceOk && handsOk;
-            sb.AppendLine((ok ? "PASS " : "FAIL ") + cs.name + string.Format(" (grabbed {0}, {1} clip {2}, ended {3} at height {4:F2}, body up to {5:F0} deg off, clip rises at {6:F2}x her speed{7})",
-                sawState ? "yes" : "no", cs.expectClip, sawClip ? "played" : "not seen", move.State, player.transform.position.y, worstFacing, pace, handCount > 0 ? string.Format(", hands {0:F2} m from the rope", hands) : ""));
+            float feet = footCount > 0 ? footSum / footCount : 0f;
+            bool feetOk = footCount == 0 || Mathf.Abs(feet) < 0.25f;
+            bool ok = sawState && sawClip && endOk && facingOk && paceOk && handsOk && feetOk;
+            sb.AppendLine((ok ? "PASS " : "FAIL ") + cs.name + string.Format(" (grabbed {0}, {1} clip {2}, ended {3} at height {4:F2}, body up to {5:F0} deg off, clip rises at {6:F2}x her speed{7}, lower foot {8:F2} m above her)",
+                sawState ? "yes" : "no", cs.expectClip, sawClip ? "played" : "not seen", move.State, player.transform.position.y, worstFacing, pace, handCount > 0 ? string.Format(", hands {0:F2} m from the rope", hands) : "", feet));
             InputSystem.QueueStateEvent(pad, new GamepadState());
             phase = 0;
         };
