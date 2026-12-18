@@ -38,6 +38,12 @@ namespace Hollowstring
         public float gravity = -22f;
         public float fallDamageHeight = 4f;
         public float fallDamagePerMeter = 12f;
+        [Tooltip("Seconds after running off an edge during which a jump still works.")]
+        public float coyoteTime = 0.12f;
+        [Tooltip("Seconds a jump press is remembered before landing.")]
+        public float jumpBufferTime = 0.12f;
+        [Tooltip("Keeps the character on the ground walking down steps and slopes instead of briefly falling.")]
+        public float groundSnapDistance = 0.45f;
 
         [Header("Noise radius per footstep (m)")]
         public float walkNoise = 4f;
@@ -78,6 +84,9 @@ namespace Hollowstring
         float visualHeight;
         Vector3 lastPosition;
         bool initialized;
+        float lastGroundedTime = -1f;
+        float jumpBufferedUntil = -1f;
+        bool jumpedSinceGrounded;
 
         public void Init(PlayerInputHandler playerInput, ThirdPersonCamera playerCamera, ClimbController climbController, Health playerHealth)
         {
@@ -148,20 +157,35 @@ namespace Hollowstring
             horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, inputDir * speed, accel * dt);
 
             if (grounded && verticalVelocity < 0f) verticalVelocity = -2f;
-
-            if (input.JumpPressed && grounded)
+            if (grounded)
             {
-                // Jump at a low obstacle to vault or mantle it, or at a climbable wall to start climbing.
-                if (climb.TryStartFromGround(inputDir)) return;
+                lastGroundedTime = Time.time;
+                jumpedSinceGrounded = false;
+            }
 
-                if (IsCrouching)
+            // Remember the press briefly (pressed just before landing), and allow it briefly after
+            // running off an edge, so jumps don't get eaten by a frame of bad timing.
+            if (input.JumpPressed) jumpBufferedUntil = Time.time + jumpBufferTime;
+            bool coyote = !grounded && !jumpedSinceGrounded && State == MovementState.Airborne &&
+                          Time.time - lastGroundedTime <= coyoteTime;
+
+            if (Time.time <= jumpBufferedUntil && (grounded || coyote))
+            {
+                jumpBufferedUntil = -1f;
+
+                // Jump at a low obstacle to vault or mantle it, or at a climbable wall to start climbing.
+                if (grounded && climb.TryStartFromGround(inputDir)) return;
+
+                if (IsCrouching && grounded)
                 {
                     SetCrouched(false);
                 }
                 else
                 {
+                    SetCrouched(false);
                     verticalVelocity = Mathf.Sqrt(2f * jumpHeight * -gravity);
                     grounded = false;
+                    jumpedSinceGrounded = true;
                     EnterAirborne();
                 }
             }
@@ -172,6 +196,9 @@ namespace Hollowstring
             verticalVelocity += gravity * dt;
             CollisionFlags flags = controller.Move((horizontalVelocity + Vector3.up * verticalVelocity) * dt);
             if ((flags & CollisionFlags.Above) != 0 && verticalVelocity > 0f) verticalVelocity = 0f;
+
+            if (grounded && !CheckGrounded() && verticalVelocity <= 0f)
+                SnapToGround();
 
             if (CheckGrounded())
             {
@@ -197,6 +224,18 @@ namespace Hollowstring
             float r = controller.radius * 0.9f;
             Vector3 origin = transform.position + Vector3.up * (r + 0.05f);
             return Physics.SphereCast(origin, r, Vector3.down, out _, 0.12f, GameLayers.WorldMask, QueryTriggerInteraction.Ignore);
+        }
+
+        /// <summary>Walking off a step or down a slope: stick to the ground below if it's close.</summary>
+        void SnapToGround()
+        {
+            float r = controller.radius * 0.9f;
+            Vector3 origin = transform.position + Vector3.up * (r + 0.05f);
+            if (Physics.SphereCast(origin, r, Vector3.down, out RaycastHit hit, groundSnapDistance + 0.05f, GameLayers.WorldMask, QueryTriggerInteraction.Ignore) &&
+                Vector3.Angle(hit.normal, Vector3.up) <= controller.slopeLimit)
+            {
+                controller.Move(Vector3.down * Mathf.Max(0f, hit.distance - 0.03f));
+            }
         }
 
         void EnterAirborne()

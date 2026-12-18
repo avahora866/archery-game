@@ -94,7 +94,7 @@ namespace Hollowstring
             ObjectiveComplete = true;
             endTime = Time.time;
             string how = WasDetected ? "Spotted along the way." : "Undetected! Bonus loot.";
-            ShowMessage($"Relic stolen in {RunTime:0.0}s. {how}  Press R to run it again.", 30f);
+            ShowMessage($"Relic stolen in {RunTime:0.0}s. {how}  Press {(Input != null && Input.UsingGamepad ? "Back" : "R")} to run it again.", 30f);
         }
 
         public void Restart()

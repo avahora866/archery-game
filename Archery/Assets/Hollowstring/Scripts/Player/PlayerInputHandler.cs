@@ -5,15 +5,23 @@ namespace Hollowstring
 {
     /// <summary>
     /// All player input, built on the Input System. Actions are created in code so they are
-    /// rebindable and a controller scheme can be added later without touching gameplay code.
+    /// rebindable. Keyboard and mouse and a gamepad work side by side; the mouse-only actions
+    /// (look, aim, fire) are kept separate from the gamepad ones so that only the mouse waits
+    /// for the cursor to be locked.
     /// </summary>
     public class PlayerInputHandler : MonoBehaviour
     {
         InputActionMap map;
         InputAction move, look, sprint, crouch, jump, aim, fire, arrowCount, nextType, prevType, restart, help, staminaToggle, debugToggle, unlockCursor;
+        InputAction padMove, padLook, padSprint, padAim, padFire, padArrowUp, padArrowDown, padAny;
 
         public Vector2 Move { get; private set; }
+        /// <summary>Mouse delta this frame, in pixels.</summary>
         public Vector2 Look { get; private set; }
+        /// <summary>Right stick, -1..1 per axis. The camera turns it into degrees per second.</summary>
+        public Vector2 LookStick { get; private set; }
+        /// <summary>True when the gamepad was the last device used, for on-screen prompts.</summary>
+        public bool UsingGamepad { get; private set; }
         public bool SprintHeld { get; private set; }
         public bool CrouchPressed { get; private set; }
         public bool JumpPressed { get; private set; }
@@ -36,6 +44,7 @@ namespace Hollowstring
         public static bool CursorLockedStatic => Cursor.lockState == CursorLockMode.Locked;
 
         float previousMoveY;
+        bool padSprintToggled;
 
         void Awake()
         {
@@ -63,6 +72,28 @@ namespace Hollowstring
             staminaToggle = map.AddAction("ToggleClimbStamina", InputActionType.Button, "<Keyboard>/f2");
             debugToggle = map.AddAction("ToggleDebug", InputActionType.Button, "<Keyboard>/f3");
             unlockCursor = map.AddAction("UnlockCursor", InputActionType.Button, "<Keyboard>/escape");
+
+            // ---- Gamepad. Sticks get the Input System's default dead zone.
+            padMove = map.AddAction("PadMove", InputActionType.Value, "<Gamepad>/leftStick");
+            padLook = map.AddAction("PadLook", InputActionType.Value, "<Gamepad>/rightStick");
+            padSprint = map.AddAction("PadSprint", InputActionType.Button, "<Gamepad>/leftStickPress");
+            padAim = map.AddAction("PadAim", InputActionType.Button, "<Gamepad>/leftTrigger");
+            padFire = map.AddAction("PadFire", InputActionType.Button, "<Gamepad>/rightTrigger");
+            padArrowUp = map.AddAction("PadArrowCountUp", InputActionType.Button, "<Gamepad>/dpad/up");
+            padArrowDown = map.AddAction("PadArrowCountDown", InputActionType.Button, "<Gamepad>/dpad/down");
+            crouch.AddBinding("<Gamepad>/buttonEast");
+            jump.AddBinding("<Gamepad>/buttonSouth");
+            nextType.AddBinding("<Gamepad>/rightShoulder");
+            nextType.AddBinding("<Gamepad>/dpad/right");
+            prevType.AddBinding("<Gamepad>/leftShoulder");
+            prevType.AddBinding("<Gamepad>/dpad/left");
+            restart.AddBinding("<Gamepad>/select");
+            help.AddBinding("<Gamepad>/start");
+
+            // Any face button, only used to notice the gamepad is being used.
+            padAny = map.AddAction("PadAny", InputActionType.PassThrough);
+            foreach (var b in new[] { "buttonSouth", "buttonEast", "buttonWest", "buttonNorth", "leftShoulder", "rightShoulder", "start", "select", "dpad" })
+                padAny.AddBinding("<Gamepad>/" + b);
         }
 
         void OnEnable()
@@ -102,16 +133,36 @@ namespace Hollowstring
 
             bool active = CursorLocked;
 
-            Move = move.ReadValue<Vector2>();
-            Look = active ? look.ReadValue<Vector2>() : Vector2.zero;
-            SprintHeld = sprint.IsPressed();
+            Vector2 keyMove = move.ReadValue<Vector2>();
+            Vector2 stickMove = padMove.ReadValue<Vector2>();
+            Vector2 mouse = look.ReadValue<Vector2>();
+            Vector2 stickLook = padLook.ReadValue<Vector2>();
+
+            // Track the last device used so prompts can show the right buttons.
+            if (stickMove.sqrMagnitude > 0.09f || stickLook.sqrMagnitude > 0.09f || padAny.WasPressedThisFrame() ||
+                padAim.IsPressed() || padFire.IsPressed())
+                UsingGamepad = true;
+            else if (keyMove.sqrMagnitude > 0f || mouse.sqrMagnitude > 4f || aim.IsPressed() || fire.IsPressed() || sprint.IsPressed())
+                UsingGamepad = false;
+
+            Move = Vector2.ClampMagnitude(keyMove + stickMove, 1f);
+            Look = active ? mouse : Vector2.zero;
+            LookStick = stickLook;
+
+            // Click the left stick to sprint; it stays on until the stick is released.
+            if (padSprint.WasPressedThisFrame()) padSprintToggled = !padSprintToggled;
+            if (stickMove.sqrMagnitude < 0.04f) padSprintToggled = false;
+            SprintHeld = sprint.IsPressed() || padSprintToggled;
+
             CrouchPressed = crouch.WasPressedThisFrame();
             JumpPressed = jump.WasPressedThisFrame();
-            AimHeld = active && aim.IsPressed();
-            FirePressed = active && !swallowClick && fire.WasPressedThisFrame();
+            AimHeld = (active && aim.IsPressed()) || padAim.IsPressed();
+            FirePressed = (active && !swallowClick && fire.WasPressedThisFrame()) || padFire.WasPressedThisFrame();
 
             float scroll = arrowCount.ReadValue<float>();
             ArrowCountStep = scroll > 0.01f ? 1 : scroll < -0.01f ? -1 : 0;
+            if (padArrowUp.WasPressedThisFrame()) ArrowCountStep = 1;
+            else if (padArrowDown.WasPressedThisFrame()) ArrowCountStep = -1;
 
             ArrowTypeStep = nextType.WasPressedThisFrame() ? 1 : prevType.WasPressedThisFrame() ? -1 : 0;
             RestartPressed = restart.WasPressedThisFrame();

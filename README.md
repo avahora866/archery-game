@@ -22,26 +22,30 @@ The player and guards are built from simple shapes until you add a character. Th
 2. Drop the FBX files into that folder in Unity.
 3. Press Play.
 
-An editor script imports the files as a Humanoid rig with in-place, looping clips. It also builds an Animator Controller and saves `Resources/MixamoCharacter.prefab`. Everyone uses that prefab: the player in its own colours, guards tinted red and the tower archer tinted blue. Guards hold a sword in the right hand and the archer a bow in the left, and both follow the hand bones. If you added the aim clip, the player's bow moves into the left hand and comes up when you aim. Run **Hollowstring → Rebuild Mixamo Character** to rebuild by hand. The Mixamo files stay out of Git (see `.gitignore`).
+An editor script imports the files as a Humanoid rig with in-place, looping clips. It also builds an Animator Controller and saves `Resources/MixamoCharacter.prefab`. Everyone uses that prefab: the player in its own colours, guards tinted red and the tower archer tinted blue. Guards hold a sword in the right hand and the archer a bow in the left, and both follow the hand bones. If you added the aim clip, the player's bow moves into the left hand and comes up when you aim. Run **Hollowstring → Rebuild Mixamo Character** to rebuild by hand, and after pulling changes to the editor script, so the Animator Controller picks them up. The Mixamo files stay out of Git (see `.gitignore`).
 
 **Other characters:** drag any humanoid prefab onto **Character Prefab** (and optionally **Enemy Character Prefab**) on the `Prototype Bootstrap` object. If you imported Unity's Starter Assets, its `PlayerArmature` robot is still picked up automatically in the editor when there's no Mixamo character.
 
 ## Controls
 
-| Action | Keys |
-| --- | --- |
-| Move / sprint | WASD / Shift |
-| Crouch (toggle) | Ctrl or C |
-| Jump / climb / mantle | Space (jump at a **brown** surface to climb it) |
-| Aim and draw | Hold right mouse |
-| Release arrow | Left mouse while aiming |
-| Arrows to nock (1 / 2 / 3) | Mouse wheel while aiming |
-| Cycle arrow type | Q / E |
-| While climbing | WASD moves, Space jumps off, Ctrl lets go |
-| Hanging on a ledge | A / D shimmy, W or Space pulls up, S drops |
-| Restart | R |
-| Help / climbing stamina / debug overlay | F1 / F2 / F3 |
-| Free the mouse | Esc (click to resume) |
+| Action | Keyboard and mouse | Gamepad (Xbox / PlayStation) |
+| --- | --- | --- |
+| Move / sprint | WASD / hold Shift | Left stick / click left stick (stays on until you let go of the stick) |
+| Look | Mouse | Right stick |
+| Crouch (toggle) | Ctrl or C | B / Circle |
+| Jump / climb / mantle | Space (jump at a **brown** surface to climb it) | A / Cross |
+| Aim and draw | Hold right mouse | Hold LT / L2 |
+| Release arrow | Left mouse while aiming | RT / R2 while aiming |
+| Arrows to nock (1 / 2 / 3) | Mouse wheel while aiming | D-pad up / down |
+| Cycle arrow type | Q / E | LB / RB, or D-pad left / right |
+| While climbing | WASD moves, Space jumps off, Ctrl lets go | Left stick moves, A jumps off, B lets go |
+| Hanging on a ledge | A / D shimmy, W or Space pulls up, S drops | Stick left / right shimmy, up or A pulls up, down drops |
+| Restart | R | Back / View / Share |
+| Help | F1 | Start / Menu / Options |
+| Climbing stamina / debug overlay | F2 / F3 | (keyboard only) |
+| Free the mouse | Esc (click to resume) | |
+
+Both work at once, and the on-screen prompts switch to whichever you used last. Stick look speed, response curve and Y inversion are on the camera (`ThirdPersonCamera`: `stickYawSpeed`, `stickPitchSpeed`, `stickResponse`, `invertStickY`).
 
 Walk over a stuck standard arrow to pick it back up.
 
@@ -75,7 +79,7 @@ All scripts are in `Archery/Assets/Hollowstring/Scripts/`:
 | `EnemyPerception` | `AI/EnemyPerception.cs` | Vision cone plus a line-of-sight raycast that fills a detection meter. It fills faster up close and slower in peripheral vision or when you are above the enemy. Enemies also notice bodies. |
 | `EnemyBrain` | `AI/EnemyBrain.cs` | A state machine (Unaware, Suspicious, Searching, Alerted) that drives a NavMeshAgent. Enemies hear noise, raise the alarm with a shout, make melee attacks, or shoot if they are archers. Each search leaves them more watchful. |
 | Camera | `Player/ThirdPersonCamera.cs` | An orbit camera that blends to an over-the-shoulder view while you aim. Aiming always uses the camera's centre ray, so a first-person view can be added later without changing the bow code. |
-| Input | `Player/PlayerInputHandler.cs` | Input System actions built in code, so they can be rebound and a controller scheme can be added later. |
+| Input | `Player/PlayerInputHandler.cs` | Input System actions built in code for keyboard and mouse and for a gamepad. Mouse look, aim and fire wait for the cursor to be locked; the gamepad doesn't. |
 | HUD | `UI/HUD.cs` | Crosshair (its gap shows the current spread), draw charge, arrows, health, stamina, a visibility meter, a compass, enemy awareness icons and floating damage numbers. |
 | Level | `Level/PrototypeLevelBuilder.cs` | Builds the greybox from boxes and bakes the NavMesh at runtime. |
 | Game loop | `Game/GameManager.cs`, `Game/PrototypeBootstrap.cs` | Tracks the objective, detection and kills, and restarts the run on death or when you press R. |
@@ -85,7 +89,7 @@ Most tuning numbers are public fields, so you can change them in the Inspector d
 ### Deviations from the recommended setup, and why
 
 - **No Cinemachine or Starter Assets yet.** Starter Assets has to be imported through the Asset Store, so a small custom camera rig and controller stand in for them, built to the same plan. Either can be swapped in later.
-- **No Mixamo animations or Animation Rigging yet.** The player uses the Starter Assets robot once you import it (see above) and so do the guards. The bow arm follows the camera pitch while you aim, as a stand-in for upper-body IK.
+- **No Animation Rigging yet.** Characters come from Mixamo (see above). The bow arm follows the camera pitch while you aim, as a stand-in for upper-body IK.
 - **The HUD uses IMGUI.** That keeps it to one script with no scene setup. Move it to uGUI or UI Toolkit when the art pass begins.
 - **The level is built in code rather than with ProBuilder.** This keeps the prototype diffable. Once the layout settles, you can rebuild it with ProBuilder.
 
@@ -99,4 +103,11 @@ The features below are implemented. Nobody has played them in the Unity editor y
 - [x] M4 Climbing: climbable surfaces, ledge hang, shimmy and pull-up, vault and mantle.
 - [x] M5 Put it together: the compound, the HUD, restarting on death.
 - [ ] Playtest and tune the numbers.
+
+### Known limitations
+
+- **Strafing while aiming slides.** The locomotion blend is by speed only, so walking sideways or backwards while aiming plays the forward walk. It needs Mixamo strafe clips and a 2D blend tree.
+- **No vault, pull-up or bow-draw animations.** Vaults keep the running pose, pull-ups use the hang or climb clip, and the guards' sword swing is procedural.
+- **Starter Assets robot:** its controller has no crouch, climb or aim states, so those show as idle.
+- **Gamepad has no aim assist** and no rebinding screen; bindings are in `PlayerInputHandler.Awake`.
 - [ ] Stretch goal: dagger takedowns.

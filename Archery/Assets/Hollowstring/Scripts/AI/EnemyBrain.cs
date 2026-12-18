@@ -521,6 +521,11 @@ namespace Hollowstring
             if (!AgentReady) return false;
             agent.speed = speed;
             if (!NavMesh.SamplePosition(destination, out NavMeshHit hit, 2.5f, NavMesh.AllAreas)) return false;
+
+            // Chasing calls this every frame. Re-pathing every frame makes agents hitch, so only
+            // ask for a new path once the target has actually moved.
+            if ((agent.hasPath || agent.pathPending) && (agent.destination - hit.position).sqrMagnitude < 0.36f)
+                return true;
             return agent.SetDestination(hit.position);
         }
 
@@ -529,6 +534,9 @@ namespace Hollowstring
             Vector3 dir = position - transform.position;
             dir.y = 0f;
             if (dir.sqrMagnitude < 0.01f) return;
+            // While the agent is walking it steers the body itself; turning it here as well makes
+            // the guard twitch between the two.
+            if (AgentReady && agent.hasPath && agent.velocity.sqrMagnitude > 0.04f) return;
             transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(dir), 300f * dt);
         }
     }
