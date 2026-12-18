@@ -62,6 +62,23 @@ Colour key: brown = climbable, green = vines (also climbable), grey = stone. You
 
 **Done when:** a five-minute run from the cliff to the relic is fun if you sneak, and still possible if you go in loud. The HUD tells you at the end whether you were spotted.
 
+## Game feel
+
+Shooting and sneaking give feedback you can hear and see:
+
+- **Bow:** the string creaks as you draw, timed to the draw length, and snaps on release.
+- **Arrows:** a faint trail shows each arrow's arc. Impacts sound and look different on wood, stone, flesh and ground, with a small burst of chips or dust.
+- **Hits:** a hit marker flashes on the crosshair, white for a body hit and red for a headshot or kill. Target dummies rock back when hit.
+- **Headshots and kills:** time nearly freezes for 60 ms, the camera kicks, and headshots ring. Ordinary hits don't do this, so it stays special.
+- **Stealth:** a low tone swells as any enemy's detection meter fills, and a sting plays when an enemy spots you (at most once every 4 s).
+- **Aiming at open sky:** when the crosshair hits nothing, arrows aim at a point 40 m along it (`BowController.aimFallbackDistance`), so holding over a target behaves predictably.
+
+### Replacing the placeholder sounds
+
+Every sound is a placeholder made in code (`Core/SoundSynth.cs`). To replace one, put an audio file with the same name in `Archery/Assets/Hollowstring/Resources/Audio/`, for example `bow_draw.wav`. The game uses your file and keeps the placeholder for anything missing. The names are:
+
+`bow_draw`, `bow_release`, `arrow_whoosh`, `impact_wood`, `impact_stone`, `impact_flesh`, `impact_ground`, `headshot`, `detect_tension` (loops), `spotted_sting`.
+
 ## How the code maps to the design doc
 
 All scripts are in `Archery/Assets/Hollowstring/Scripts/`:
@@ -81,6 +98,8 @@ All scripts are in `Archery/Assets/Hollowstring/Scripts/`:
 | Camera | `Player/ThirdPersonCamera.cs` | An orbit camera that blends to an over-the-shoulder view while you aim. Aiming always uses the camera's centre ray, so a first-person view can be added later without changing the bow code. |
 | Input | `Player/PlayerInputHandler.cs` | Input System actions built in code for keyboard and mouse and for a gamepad. Mouse look, aim and fire wait for the cursor to be locked; the gamepad doesn't. |
 | HUD | `UI/HUD.cs` | Crosshair (its gap shows the current spread), draw charge, arrows, health, stamina, a visibility meter, a compass, enemy awareness icons and floating damage numbers. |
+| Audio | `Core/GameAudio.cs`, `Core/SoundSynth.cs` | Plays sounds by name from a small pool of AudioSources. A file in `Resources/Audio/` wins; otherwise a placeholder is made in code. |
+| Game feel | `Combat/ImpactFx.cs`, `Game/FeelDirector.cs`, `Game/StealthAudio.cs` | Impact sounds and bursts by surface, hit-stop and camera shake on headshots and kills, and the stealth tension tone and spotted sting. |
 | Level | `Level/PrototypeLevelBuilder.cs` | Builds the greybox from boxes and bakes the NavMesh at runtime. |
 | Game loop | `Game/GameManager.cs`, `Game/PrototypeBootstrap.cs` | Tracks the objective, detection and kills, and restarts the run on death or when you press R. |
 
